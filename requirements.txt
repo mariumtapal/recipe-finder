@@ -1,0 +1,9 @@
+streamlit>=1.40
+sqlmodel>=0.0.22
+pydantic>=2.7
+openai>=1.50
+tavily-python>=0.5
+recipe-scrapers>=15.0
+requests>=2.31
+python-dotenv>=1.0
+pytest>=8.0
