@@ -39,3 +39,58 @@ def test_find_dinner_shows_sample_results():
     at.run()  # inputs inside a form only apply when submitted together
     assert not at.exception, at.exception
     assert len(at.subheader) >= 1
+
+
+def test_find_dinner_adapt_flow_with_fake_ai(monkeypatch):
+    """Opt in, choose 'dairy' for a kosher profile, pick a swap, get a checked card."""
+    from core import adapt, recommend
+    from core.filters import find_conflict_details
+
+    db.add_restriction("diet", "kosher")
+    alfredo = make_recipe(
+        "Chicken Alfredo", 30, ["2 chicken breasts", "1 cup heavy cream"], "https://x.test/alfredo"
+    )
+    conflicts = find_conflict_details(alfredo, db.get_profile())
+    fake_result = recommend.RecommendResult(
+        adaptable=[recommend.AdaptableRecipe(recipe=alfredo, conflicts=conflicts)]
+    )
+    monkeypatch.setattr(recommend, "recommend_with_notes", lambda *a, **k: fake_result)
+    monkeypatch.setattr(adapt, "suggest_swaps", lambda r, p, style: [
+        adapt.SwapChoice(original="2 chicken breasts", reason="kosher (dairy meal)", options=[
+            adapt.SwapOption(ingredient="2 cups mushrooms", note="sauté first"),
+            adapt.SwapOption(ingredient=adapt.LEAVE_OUT),
+        ])
+    ])
+    monkeypatch.setattr(adapt, "build_adapted", lambda r, picks, p, style: adapt.AdaptedRecipe(
+        title="Chicken Alfredo (adapted)", url=r.url, ingredients=[picks["2 chicken breasts"], "1 cup heavy cream"],
+        changes=["Chicken -> mushrooms"], total_minutes=25, safety_notes=["Kosher: use certified products."],
+    ))
+
+    at = AppTest.from_file(str(ROOT / "pages" / "3_Find_Dinner.py"), default_timeout=20).run()
+    at.text_input[0].input("chicken")
+    at.checkbox[0].check()
+    at.button[0].click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Could work with AI changes" in s.value for s in at.subheader)
+
+    at.radio(key="style_0").set_value("dairy").run()
+    at.button(key="swapbtn_0").click().run()
+    assert at.radio(key="pick_0_0").options  # swap options are shown
+    at.button(key="makebtn_0").click().run()
+    assert not at.exception, at.exception
+    assert any("Chicken Alfredo (adapted)" in s.value for s in at.success)
+    assert any("2 cups mushrooms" in m.value for m in at.markdown)
+
+
+def test_adapt_section_hidden_unless_opted_in(monkeypatch):
+    from core import recommend
+
+    alfredo = make_recipe("Chicken Alfredo", 30, ["2 chicken breasts"], "https://x.test/a")
+    fake = recommend.RecommendResult(adaptable=[recommend.AdaptableRecipe(recipe=alfredo, conflicts=[])])
+    monkeypatch.setattr(recommend, "recommend_with_notes", lambda *a, **k: fake)
+    at = AppTest.from_file(str(ROOT / "pages" / "3_Find_Dinner.py"), default_timeout=20).run()
+    at.text_input[0].input("chicken")
+    at.button[0].click()
+    at.run()
+    assert not any("Could work with AI changes" in s.value for s in at.subheader)
