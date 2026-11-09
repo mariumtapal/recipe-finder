@@ -1,11 +1,13 @@
 """The recommendation pipeline: turn "fish, 30 min" into five recipes.
 
-FIRST VERSION (no LLM yet). What runs today:
+What runs today:
 
  1. Load context:    db.get_profile(), db.list_pantry(), db.list_favorites()
- 2. Queries:         build_queries() - plain "<request> recipe" for now, plus one
-                     backup query only if the first doesn't yield enough. (TODO: LLM
-                     writes 2-3 specific queries using favorites.)
+ 2. Queries:         suggest_queries() - ONE Gemini call (llm.chat_json) writes up to 3
+                     specific single-dish queries using the request, profile and
+                     favorites. Falls back to build_queries() (plain "<request> recipe")
+                     if the LLM isn't configured or fails. Queries run one at a time and
+                     stop as soon as there are enough recipes, to save search credits.
  3. Search:          search.web_search() - blocked sites and duplicate pages removed.
  4. Scrape:          scrape.scrape_recipe() on all candidates, in parallel.
  5. Parse:           TODO - ingredients.parse_ingredients(). Filters work on the raw
@@ -26,12 +28,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 from pydantic import BaseModel, Field
 
-from . import db, filters, ranking, scrape, search
+from . import db, filters, llm, ranking, scrape, search
 from .models import PantryItem, RatedRecipe, Recipe, UserProfile
 from .sample_data import fake_recipes
 from .sites import normalize_url
 
-MAX_SEARCHES = 2  # Tavily credits per request, at most (free tier is small)
+MAX_SEARCHES = 3  # Tavily credits per request, at most (free tier is small)
 RESULTS_PER_SEARCH = 12
 SCRAPE_WORKERS = 6
 
@@ -58,20 +60,93 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
     """Entry point for the UI: recipes plus messages explaining any shortfall."""
     if os.getenv("USE_FAKE_RECOMMEND", "0") == "1":
         return RecommendResult(recipes=fake_recipes(request, max_minutes, n))
-    return run_pipeline(
+    profile, favorites = db.get_profile(), db.list_favorites()
+    queries, note = suggest_queries(request, max_minutes, profile, favorites)
+    result = run_pipeline(
         request,
         max_minutes,
         n,
-        profile=db.get_profile(),
+        profile=profile,
         pantry=db.list_pantry(),
-        favorites=db.list_favorites(),
+        favorites=favorites,
+        queries=queries,
     )
+    if note:
+        result.notes.insert(0, note)
+    return result
 
 
 def build_queries(request: str) -> list[str]:
-    """Search queries to try, in order. Later ones run only if needed."""
+    """Plain fallback queries (no LLM), in order. Later ones run only if needed."""
     request = request.strip()
     return [f"{request} recipe", f"easy {request} dinner recipe"][:MAX_SEARCHES]
+
+
+# ------------------------------------------------------------ LLM queries
+class QueryPlan(BaseModel):
+    """What we ask Gemini to return; validated by Pydantic."""
+    queries: list[str] = Field(min_length=1)  # extras are cut in _clean_queries, not rejected
+
+
+_QUERY_PROMPT = """You write web search queries that find SINGLE recipe pages (one dish per page).
+
+Request: {request}
+Maximum total cooking time: {max_minutes} minutes
+Allergies / diets / avoid: {restrictions}
+Likes: {likes}
+Dislikes: {dislikes}
+Recipes they rated highly: {favorites}
+
+Write {k} different search queries, best first. Rules:
+- Each names ONE specific dish that fits the request, e.g. "honey garlic chicken thighs recipe".
+- Each ends with the word "recipe".
+- Lean toward dishes doable in the time limit and similar to their likes and favorites.
+- Respect allergies, diets and dislikes (e.g. add "vegetarian" or "nut-free" when relevant).
+- Never write list-style queries ("best", "ideas", "roundup", "easy recipes for").
+- Keep each under 10 words."""
+
+
+def suggest_queries(
+    request: str, max_minutes: int, profile: UserProfile, favorites: list[RatedRecipe]
+) -> tuple[list[str], str | None]:
+    """Ask Gemini for specific search queries (one LLM call).
+
+    Specific dish names find single recipe pages instead of "best of" list pages,
+    which can't be scraped. This only steers the SEARCH: every recipe found still
+    goes through the code filters, so a bad query can never let an allergen through.
+    Returns (queries, note); the note is set when we had to fall back.
+    """
+    prompt = _QUERY_PROMPT.format(
+        request=request.strip(),
+        max_minutes=max_minutes,
+        restrictions=", ".join(f"{r.type}: {r.value}" for r in profile.restrictions) or "none",
+        likes=", ".join(profile.likes) or "none",
+        dislikes=", ".join(profile.dislikes) or "none",
+        favorites=", ".join(f.title for f in favorites[:5]) or "none",
+        k=MAX_SEARCHES,
+    )
+    try:
+        plan = llm.chat_json([{"role": "user", "content": prompt}], QueryPlan)
+    except Exception:  # not configured, rate limited, bad JSON twice...
+        return build_queries(request), "Couldn't reach the AI for search ideas, so used a basic search."
+    queries = _clean_queries(plan.queries)
+    if not queries:
+        return build_queries(request), None
+    return queries, None
+
+
+def _clean_queries(raw: list[str]) -> list[str]:
+    """Trim, cap length, make sure each asks for a recipe, drop duplicates."""
+    out: list[str] = []
+    for q in raw:
+        q = " ".join(q.split())[:100].strip(" \"'")
+        if not q:
+            continue
+        if "recipe" not in q.lower():
+            q += " recipe"
+        if q.lower() not in (o.lower() for o in out):
+            out.append(q)
+    return out[:MAX_SEARCHES]
 
 
 def run_pipeline(
@@ -83,9 +158,10 @@ def run_pipeline(
     favorites: list[RatedRecipe],
     search_fn: Callable[[str], list[search.SearchHit]] | None = None,
     scrape_fn: Callable[[str], Recipe | None] | None = None,
+    queries: list[str] | None = None,
 ) -> RecommendResult:
-    """Steps 2-9. Takes everything it needs as arguments so tests can pass fakes
-    instead of hitting the network or the database."""
+    """Steps 3-9. Takes everything it needs as arguments so tests can pass fakes
+    instead of hitting the network, the database or the LLM."""
     search_fn = search_fn or (lambda q: search.web_search(q, max_results=RESULTS_PER_SEARCH))
     scrape_fn = scrape_fn or scrape.scrape_recipe
 
@@ -97,7 +173,7 @@ def run_pipeline(
     passing: list[Recipe] = []
     seen: set[str] = set()
 
-    for query in build_queries(request):
+    for query in (queries or build_queries(request))[:MAX_SEARCHES]:
         try:
             hits = search_fn(query)
         except search.SearchError as e:

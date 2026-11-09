@@ -74,7 +74,7 @@ def test_second_search_only_when_first_is_not_enough():
 
     search_fn, calls = fake_search(list(PAGES))
     run(n=5, search_fn=search_fn)
-    assert len(calls) == recommend.MAX_SEARCHES
+    assert len(calls) == len(recommend.build_queries("dinner"))
 
 
 def test_same_page_from_second_search_is_not_scraped_again():
@@ -121,3 +121,58 @@ def test_unsupported_diet_is_surfaced():
 def test_fake_mode_uses_sample_recipes(monkeypatch):
     monkeypatch.setenv("USE_FAKE_RECOMMEND", "1")
     assert len(recommend.recommend_with_notes("fish", 30).recipes) == 5
+
+
+# ---------------------------------------------------------------- LLM queries
+def _profile():
+    return UserProfile(
+        restrictions=[Restriction(type="allergy", value="peanut")], likes=["lemon"], dislikes=["olives"]
+    )
+
+
+def test_llm_queries_are_used_and_cleaned(monkeypatch):
+    sent = {}
+
+    def fake_chat_json(messages, schema, **kw):
+        sent["prompt"] = messages[0]["content"]
+        return schema(queries=["  Lemon garlic chicken thighs recipe ", "lemon garlic chicken thighs recipe",
+                               '"crispy chicken thighs"', "", "a", "b"])
+
+    monkeypatch.setattr(recommend.llm, "chat_json", fake_chat_json)
+    queries, note = recommend.suggest_queries("chicken thighs", 30, _profile(), [])
+    assert note is None
+    # trimmed, duplicate dropped, "recipe" added, empty dropped, capped at MAX_SEARCHES
+    assert queries == ["Lemon garlic chicken thighs recipe", "crispy chicken thighs recipe", "a recipe"]
+    # the prompt carries the context the LLM needs
+    for word in ("chicken thighs", "30 minutes", "allergy: peanut", "lemon", "olives"):
+        assert word in sent["prompt"]
+
+
+def test_llm_failure_falls_back_to_plain_queries(monkeypatch):
+    def broken(*a, **kw):
+        raise recommend.llm.LLMError("rate limited")
+
+    monkeypatch.setattr(recommend.llm, "chat_json", broken)
+    queries, note = recommend.suggest_queries("tacos", 30, UserProfile(), [])
+    assert queries == recommend.build_queries("tacos")
+    assert "basic search" in note
+
+
+def test_pipeline_runs_given_queries_in_order_and_stops_early():
+    search_fn, calls = fake_search(list(PAGES))
+    recommend.run_pipeline(
+        "dinner", 30, 2, profile=UserProfile(), pantry=[], favorites=[],
+        search_fn=search_fn, scrape_fn=scrape_fn, queries=["first recipe", "second recipe", "third recipe"],
+    )
+    assert calls == ["first recipe"]
+
+
+def test_llm_query_cannot_bypass_allergy_filter():
+    """Even if the LLM suggests a nutty dish, the code filter still blocks it."""
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="tree nut")])
+    result = recommend.run_pipeline(
+        "pasta", 30, 5, profile=profile, pantry=[], favorites=[],
+        search_fn=fake_search(["https://c.com/nuts"])[0], scrape_fn=scrape_fn,
+        queries=["basil pesto pasta recipe"],
+    )
+    assert result.recipes == []
