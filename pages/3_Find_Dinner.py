@@ -8,6 +8,7 @@ db.init_db()
 st.title("🍳 Find dinner")
 
 st.session_state.setdefault("results", [])
+st.session_state.setdefault("notes", [])  # pipeline messages, e.g. why fewer than 5
 st.session_state.setdefault("saved_ratings", {})  # recipe url -> rating already stored
 
 with st.form("search"):
@@ -16,16 +17,19 @@ with st.form("search"):
     submitted = st.form_submit_button("Find recipes")
 
 if submitted and request.strip():
-    with st.spinner("Finding recipes..."):
+    with st.spinner("Searching the web and reading recipe pages (this can take up to a minute)..."):
         try:
-            st.session_state["results"] = recommend.recommend(request.strip(), max_minutes)
+            result = recommend.recommend_with_notes(request.strip(), max_minutes)
+            st.session_state["results"] = result.recipes
+            st.session_state["notes"] = result.notes
             st.session_state["saved_ratings"] = {}
-        except NotImplementedError as e:
-            st.session_state["results"] = []
-            st.info(str(e))
         except Exception as e:  # don't crash the whole page on an API hiccup
             st.session_state["results"] = []
+            st.session_state["notes"] = []
             st.error(f"Something went wrong while searching: {e}")
+
+for note in st.session_state["notes"]:
+    st.info(note)
 
 pantry = db.list_pantry()
 for i, recipe in enumerate(st.session_state["results"]):

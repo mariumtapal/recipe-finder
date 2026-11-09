@@ -8,6 +8,7 @@ leaves room for real recipes, without spending extra search credits.
 """
 import json
 import os
+import threading
 from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
@@ -27,6 +28,10 @@ BLOCKED_DOMAINS: tuple[str, ...] = (
 _TRACKING_PARAMS = ("utm_", "fbclid", "gclid", "mc_cid", "mc_eid")
 
 DEFAULT_STATS_PATH = ".cache/site_stats.json"
+
+# Pages are scraped in parallel threads; without this, two threads could write
+# the stats file at once and lose counts.
+_stats_lock = threading.Lock()
 
 
 def domain_of(url: str) -> str:
@@ -91,16 +96,17 @@ def record_scrape_result(url: str, worked: bool) -> None:
     recipes scrape fine, so look at both counts rather than skipping on failure.
     Never raises; losing a stat is better than breaking a search.
     """
-    try:
-        stats = load_site_stats()
-        entry = stats.setdefault(domain_of(url), {"worked": 0, "failed": 0})
-        entry["worked" if worked else "failed"] += 1
-        entry["last_seen"] = date.today().isoformat()
-        path = _stats_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(stats, indent=2, sort_keys=True))
-    except OSError:
-        pass
+    with _stats_lock:
+        try:
+            stats = load_site_stats()
+            entry = stats.setdefault(domain_of(url), {"worked": 0, "failed": 0})
+            entry["worked" if worked else "failed"] += 1
+            entry["last_seen"] = date.today().isoformat()
+            path = _stats_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(stats, indent=2, sort_keys=True))
+        except OSError:
+            pass
 
 
 def working_sites(min_worked: int = 1) -> list[str]:
