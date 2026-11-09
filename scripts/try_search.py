@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.scrape import scrape_recipe  # noqa: E402
 from core.search import SearchError, web_search  # noqa: E402
+from core.sites import load_site_stats  # noqa: E402
 
 
 def main() -> None:
@@ -22,7 +23,10 @@ def main() -> None:
         hits = web_search(f"{query} recipe", max_results=12)
     except SearchError as e:
         sys.exit(str(e))
-    print(f"{len(hits)} search hits. Scraping until we have 5 recipes...\n")
+    print(
+        f"{len(hits)} search hits (video/social sites and duplicate pages already removed). "
+        "Scraping until we have 5 recipes...\n"
+    )
 
     found = 0
     for hit in hits:
@@ -38,6 +42,19 @@ def main() -> None:
             print(f"     ... and {len(recipe.ingredients) - 5} more")
         if found == 5:
             break
+
+    print_site_stats()
+
+
+def print_site_stats() -> None:
+    """Show the running record of which sites scrape well (saved across runs)."""
+    stats = load_site_stats()
+    if not stats:
+        return
+    print("\nSites so far (saved in .cache/site_stats.json):")
+    ranked = sorted(stats.items(), key=lambda kv: (-kv[1]["worked"], kv[1]["failed"]))
+    for domain, s in ranked:
+        print(f"  {domain:35} worked {s['worked']:>2}  failed {s['failed']:>2}")
 
 
 if __name__ == "__main__":

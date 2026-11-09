@@ -9,6 +9,7 @@ import requests
 from recipe_scrapers import scrape_html
 
 from .models import Ingredient, Recipe
+from .sites import is_blocked, record_scrape_result
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; RecipeAgentStudentProject/0.1)"}
 
@@ -43,10 +44,31 @@ def recipe_from_html(html: str, url: str) -> Recipe | None:
 
 def scrape_recipe(url: str, timeout: int = 15) -> Recipe | None:
     """Download and parse one URL. Returns None on any failure (blocked site,
-    timeout, not a recipe...). Callers should fetch extra candidates to cover that."""
+    timeout, not a recipe...). Callers should fetch extra candidates to cover that.
+
+    Every attempt is recorded in the saved site stats (see core/sites.py) so we
+    learn which sites scrape well."""
+    if is_blocked(url):
+        return None
     try:
         resp = requests.get(url, headers=HEADERS, timeout=timeout)
         resp.raise_for_status()
     except requests.RequestException:
+        record_scrape_result(url, worked=False)
         return None
-    return recipe_from_html(resp.text, url)
+    recipe = recipe_from_html(decoded_text(resp), url)
+    record_scrape_result(url, worked=recipe is not None)
+    return recipe
+
+
+def decoded_text(resp: requests.Response) -> str:
+    """The page text, decoded with the right character set.
+
+    When a site's headers don't name a charset, requests falls back to
+    ISO-8859-1, which garbles UTF-8 pages ('½' -> 'Â½', 'jalapeño' -> 'jalapeÃ±o').
+    Garbled names can slip past pantry and allergen matching, so in that case we
+    let requests detect the encoding from the page bytes instead.
+    """
+    if "charset" not in resp.headers.get("content-type", "").lower():
+        resp.encoding = resp.apparent_encoding
+    return resp.text
