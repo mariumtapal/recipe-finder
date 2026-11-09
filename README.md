@@ -14,7 +14,8 @@ pip install -r requirements.txt
 cp .env.example .env               # Windows: copy .env.example .env
 streamlit run app.py
 ```
-It runs out of the box with sample recipes (`USE_FAKE_RECOMMEND=1`). No keys needed.
+With the `.env` copied from `.env.example`, it runs with sample recipes (`USE_FAKE_RECOMMEND=1`). No keys needed.
+Always turn on the virtual env (`source .venv/bin/activate`, prompt shows `(.venv)`) before running anything.
 
 ## Getting API keys (free tiers; limits change, check each site)
 - **Gemini** (LLM): https://aistudio.google.com/ -> `LLM_API_KEY`
