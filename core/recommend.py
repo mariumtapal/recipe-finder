@@ -38,9 +38,19 @@ RESULTS_PER_SEARCH = 12
 SCRAPE_WORKERS = 6
 
 
+MAX_ADAPTABLE = 3  # "could work with changes" suggestions to keep
+
+
+class AdaptableRecipe(BaseModel):
+    """A recipe that fails only on things an ingredient swap could fix."""
+    recipe: Recipe
+    conflicts: list[filters.Conflict]
+
+
 class RecommendResult(BaseModel):
     recipes: list[Recipe] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)  # friendly messages for the UI
+    adaptable: list[AdaptableRecipe] = Field(default_factory=list)  # shown only if the user opts in
 
 
 class _Tally(BaseModel):
@@ -171,6 +181,7 @@ def run_pipeline(
     ]
     tally = _Tally()
     passing: list[Recipe] = []
+    adaptable: list[AdaptableRecipe] = []
     seen: set[str] = set()
 
     for query in (queries or build_queries(request))[:MAX_SEARCHES]:
@@ -188,18 +199,24 @@ def run_pipeline(
                 tally.no_time += 1
             elif not filters.within_time(recipe, max_minutes):
                 tally.too_slow += 1
-            elif filters.find_conflicts(recipe, profile):
+            elif conflicts := filters.find_conflict_details(recipe, profile):
                 tally.conflicts += 1
+                if all(c.adaptable for c in conflicts):
+                    adaptable.append(AdaptableRecipe(recipe=recipe, conflicts=conflicts))
             else:
                 passing.append(recipe)
         if len(passing) >= n:
             break  # enough: don't spend another search credit
 
-    ranked = sorted(passing, key=lambda r: ranking.score_recipe(r, pantry, favorites), reverse=True)
-    top = ranked[:n]
+    def score(r: Recipe) -> float:
+        return ranking.score_recipe(r, pantry, favorites)
+
+    top = sorted(passing, key=score, reverse=True)[:n]
     if len(top) < n:
         notes.append(_shortfall_message(len(top), n, max_minutes, tally))
-    return RecommendResult(recipes=top, notes=notes)
+    # Fewest swaps first (less to change = more likely to work), then best score.
+    adaptable.sort(key=lambda a: (len(a.conflicts), -score(a.recipe)))
+    return RecommendResult(recipes=top, notes=notes, adaptable=adaptable[:MAX_ADAPTABLE])
 
 
 def _scrape_all(urls: list[str], scrape_fn: Callable[[str], Recipe | None]) -> list[Recipe | None]:

@@ -176,3 +176,29 @@ def test_llm_query_cannot_bypass_allergy_filter():
         queries=["basil pesto pasta recipe"],
     )
     assert result.recipes == []
+
+
+# ---------------------------------------------------------------- adaptable recipes
+def test_blocked_but_swappable_recipe_is_offered_as_adaptable():
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="nuts")])
+    result = run(profile=profile)
+    assert "Pesto Pasta" not in {r.title for r in result.recipes}  # never in the main list
+    (a,) = result.adaptable
+    assert a.recipe.title == "Pesto Pasta"
+    assert [c.line for c in a.conflicts] == ["3 tbsp pesto"]
+
+
+def test_title_only_conflict_is_not_offered_for_adapting():
+    page = make_recipe("Peanut Noodles", 15, ["200 g noodles"], "https://p.com/n")
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="peanut")])
+    result = recommend.run_pipeline(
+        "noodles", 30, 5, profile=profile, pantry=[], favorites=[],
+        search_fn=fake_search([page.url])[0], scrape_fn=lambda u: page, queries=["q recipe"],
+    )
+    assert result.recipes == [] and result.adaptable == []
+
+
+def test_too_slow_recipes_are_not_adaptable():
+    profile = UserProfile(restrictions=[Restriction(type="diet", value="vegetarian")])
+    result = run(profile=profile, max_minutes=30)
+    assert "Slow Stew" not in {a.recipe.title for a in result.adaptable}
