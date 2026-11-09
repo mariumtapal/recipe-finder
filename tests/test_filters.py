@@ -121,3 +121,131 @@ def test_passes_filters_combines_everything():
     assert not filters.passes_filters(r, profile(("allergy", "peanut")), 30)
     assert filters.passes_filters(r, profile(), 30)
     assert not filters.passes_filters(r, profile(), 10)
+
+
+# ---- kosher (every forbidden term is tested via parametrize)
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("term", filters.KOSHER_FORBIDDEN)
+def test_kosher_blocks_every_forbidden_term(term):
+    assert blocked(make_recipe(lines=[f"1 cup {term}"]), profile(("diet", "kosher")))
+
+
+def test_kosher_blocks_non_kosher_fish_but_allows_salmon():
+    prof = profile(("diet", "kosher"))
+    assert blocked(make_recipe(lines=["2 catfish fillets"]), prof)
+    assert not blocked(make_recipe(lines=["2 salmon fillets", "1 lemon"]), prof)
+
+
+def test_kosher_blocks_meat_with_dairy():
+    r = make_recipe(lines=["2 chicken breasts", "2 tbsp butter"])
+    details = filters.find_conflict_details(r, profile(("diet", "kosher")))
+    assert {c.kind for c in details} == {"kosher-mixing"}
+    assert len(details) == 2  # both sides listed, so the user can pick which to swap
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [["2 chicken breasts", "1 tbsp olive oil"], ["200 g pasta", "1/2 cup parmesan"], ["2 salmon fillets", "2 tbsp butter"]],
+)
+def test_kosher_allows_meat_only_dairy_only_and_fish_with_dairy(lines):
+    assert not blocked(make_recipe(lines=lines), profile(("diet", "kosher")))
+
+
+def test_kosher_meat_meal_blocks_dairy_lines_only():
+    r = make_recipe(lines=["2 chicken breasts", "2 tbsp butter", "1 onion"])
+    c = filters.find_conflict_details(r, profile(("diet", "kosher")), kosher_style="meat")
+    assert [x.line for x in c] == ["2 tbsp butter"]
+
+
+def test_kosher_dairy_meal_blocks_meat_lines_only():
+    r = make_recipe(lines=["1 cup chicken stock", "1/2 cup cream"])
+    c = filters.find_conflict_details(r, profile(("diet", "kosher")), kosher_style="dairy")
+    assert [x.line for x in c] == ["1 cup chicken stock"]
+
+
+def test_kosher_accepts_substitutes():
+    prof = profile(("diet", "kosher"))
+    for line in ["4 slices turkey bacon", "1 tbsp kosher gelatin", "2 beef sausages"]:
+        assert not blocked(make_recipe(lines=[line]), prof), line
+    # meat meal with a non-dairy substitute is fine
+    r = make_recipe(lines=["2 chicken breasts", "2 tbsp dairy-free butter"])
+    assert not blocked(r, prof)
+
+
+def test_ham_does_not_match_graham():
+    assert not blocked(make_recipe(lines=["1 cup graham crackers"]), profile(("diet", "kosher")))
+
+
+# ---- halal (every forbidden term is tested via parametrize)
+@pytest.mark.parametrize("term", filters.HALAL_FORBIDDEN)
+def test_halal_blocks_every_forbidden_term(term):
+    assert blocked(make_recipe(lines=[f"1 cup {term}"]), profile(("diet", "halal")))
+
+
+def test_halal_allows_wine_vinegar_and_halal_sausage():
+    prof = profile(("diet", "halal"))
+    for line in ["2 tbsp red wine vinegar", "1 tbsp sherry vinegar", "4 halal sausages", "1 tbsp halal gelatin"]:
+        assert not blocked(make_recipe(lines=[line]), prof), line
+
+
+def test_halal_allows_chicken_and_shrimp():
+    assert not blocked(make_recipe(lines=["2 chicken thighs", "200 g shrimp"]), profile(("diet", "halal")))
+
+
+# ---- pescatarian / vegetarian substitutes
+def test_pescatarian_allows_fish_blocks_meat():
+    prof = profile(("diet", "pescatarian"))
+    assert not blocked(make_recipe(lines=["2 salmon fillets"]), prof)
+    assert blocked(make_recipe(lines=["4 slices bacon"]), prof)
+
+
+def test_vegetarian_accepts_plant_based_substitutes_and_vegetable_broth():
+    prof = profile(("diet", "vegetarian"))
+    for line in ["1 cup vegetable broth", "4 vegan sausages", "200 g plant-based chicken"]:
+        assert not blocked(make_recipe(lines=[line]), prof), line
+
+
+def test_vegetarian_still_blocks_chicken_stock():
+    assert blocked(make_recipe(lines=["1 cup chicken stock"]), profile(("diet", "vegetarian")))
+
+
+def test_substitute_does_not_excuse_plain_mention_on_same_line():
+    prof = profile(("diet", "vegan"))
+    assert blocked(make_recipe(lines=["2 tbsp butter (or vegan butter)"]), prof)
+
+
+# ---- allergy substitutes: only an explicit "<allergen>-free" label counts
+def test_allergy_free_labels_excuse_the_allergen():
+    assert not blocked(make_recipe(lines=["2 tbsp dairy-free butter"]), profile(("allergy", "dairy")))
+    assert not blocked(make_recipe(lines=["1/4 cup nut-free pesto"]), profile(("allergy", "nuts")))
+    assert not blocked(make_recipe(lines=["200 g gluten-free pasta"]), profile(("allergy", "gluten")))
+
+
+def test_allergy_not_excused_by_vegan_or_other_free_label():
+    assert blocked(make_recipe(lines=["1/4 cup vegan pesto"]), profile(("allergy", "nuts")))
+    assert blocked(make_recipe(lines=["2 tbsp gluten-free soy sauce"]), profile(("allergy", "soy")))
+
+
+def test_dislikes_are_never_excused():
+    assert blocked(make_recipe(lines=["1 cup vegan cheese"]), profile(dislikes=["cheese"]))
+
+
+# ---- conflict details
+def test_title_only_conflict_is_not_adaptable():
+    r = make_recipe(title="Peanut Noodles", lines=["200 g noodles"])
+    (c,) = filters.find_conflict_details(r, profile(("allergy", "peanut")))
+    assert c.in_title_only and not c.adaptable
+
+
+def test_every_offending_line_is_listed():
+    r = make_recipe(lines=["4 slices bacon", "1 cup chicken stock", "1 onion"])
+    c = filters.find_conflict_details(r, profile(("diet", "vegetarian")))
+    assert sorted(x.line for x in c) == ["1 cup chicken stock", "4 slices bacon"]
+    assert all(x.adaptable for x in c)
+
+
+def test_missing_ingredients_not_adaptable():
+    (c,) = filters.find_conflict_details(make_recipe(lines=[]), profile(("diet", "kosher")))
+    assert not c.adaptable
