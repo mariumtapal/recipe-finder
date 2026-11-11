@@ -1,8 +1,48 @@
 """Pantry matching and a simple scoring heuristic. Starter code: improve freely."""
 import re
 
+from .filters import NOT_REALLY
 from .models import Ingredient, PantryItem, RatedRecipe, Recipe
-from .textmatch import contains_term
+
+# A word right BEFORE the pantry word that makes it a different product:
+# "dairy-free butter", "cassava flour", "vegan cheese", "coconut milk".
+_SPECIAL_BEFORE = {
+    "vegan", "vegetarian", "plant-based", "plant", "meatless", "veggie", "vegetable",
+    "non-dairy", "nondairy", "imitation", "mushroom", "free",
+} | {w for phrases in NOT_REALLY.values() for p in phrases for w in p.split()[:-1]}
+# A word right AFTER it that makes it a different product:
+# pantry "garlic" is not "garlic powder", "rice" is not "rice vinegar".
+_SPECIAL_AFTER = {
+    "flour", "milk", "vinegar", "noodle", "paper", "starch", "butter", "cream", "sauce", "oil",
+    "powder", "paste", "extract", "broth", "stock", "cheese", "syrup", "flake", "salt", "bouillon",
+}
+
+
+def _is_special_before(word: str) -> bool:
+    return word in _SPECIAL_BEFORE or word.endswith("-free")
+
+
+def pantry_covers(line: str, pantry_name: str) -> bool:
+    """True if the pantry item really is this ingredient.
+
+    'butter' covers '2 tbsp unsalted butter' but NOT '2 tbsp dairy-free butter';
+    'flour' covers 'all-purpose flour' but NOT 'cassava flour' or 'gluten free flour';
+    'garlic' covers '2 cloves garlic' but NOT '1 tsp garlic powder'.
+    If your pantry item says the special part ('dairy-free butter'), it matches.
+    """
+    text, name = line.lower(), pantry_name.strip().lower()
+    if not name:
+        return False
+    name_words = set(re.findall(r"[a-z]+(?:-[a-z]+)*", name))
+    for m in re.finditer(rf"(?<![a-z]){re.escape(name)}(?:e?s)?(?![a-z])", text):
+        before = re.findall(r"[a-z]+(?:-[a-z]+)*", text[: m.start()])[-3:]
+        after = re.findall(r"[a-z]+", text[m.end():])[:1]
+        if any(_is_special_before(w) and w not in name_words for w in before):
+            continue
+        if after and after[0].rstrip("s") in _SPECIAL_AFTER and after[0] not in name_words:
+            continue
+        return True
+    return False
 
 
 def split_by_pantry(
@@ -10,12 +50,13 @@ def split_by_pantry(
 ) -> tuple[list[Ingredient], list[Ingredient]]:
     """Return (have, need): which ingredients are covered by the pantry.
 
-    Matching is by word, e.g. pantry 'garlic' covers '2 cloves garlic, minced'.
+    Matching is by word, e.g. pantry 'garlic' covers '2 cloves garlic, minced',
+    but never assumes a special version (see pantry_covers).
     It ignores quantities for now (a TODO for the shopping-list work).
     """
     have, need = [], []
     for ing in recipe.ingredients:
-        if any(contains_term(ing.text, p.name) for p in pantry):
+        if any(pantry_covers(ing.text, p.name) for p in pantry):
             have.append(ing)
         else:
             need.append(ing)
