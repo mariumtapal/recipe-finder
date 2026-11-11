@@ -249,3 +249,88 @@ def test_every_offending_line_is_listed():
 def test_missing_ingredients_not_adaptable():
     (c,) = filters.find_conflict_details(make_recipe(lines=[]), profile(("diet", "kosher")))
     assert not c.adaptable
+
+
+# ---- foods that only LOOK like an allergen/diet word (every phrase tested)
+_NOT_REALLY_CASES = [(term, phrase) for term, phrases in filters.NOT_REALLY.items() for phrase in phrases]
+_RESTRICTION_FOR_TERM = {
+    "flour": ("allergy", "gluten"), "pasta": ("allergy", "gluten"), "noodle": ("allergy", "gluten"),
+    "spaghetti": ("allergy", "gluten"), "tortilla": ("allergy", "gluten"),
+    "milk": ("allergy", "dairy"), "cream": ("allergy", "dairy"), "butter": ("allergy", "dairy"),
+    "broth": ("diet", "vegetarian"), "stock": ("diet", "vegetarian"),
+    "wine": ("diet", "halal"), "sherry": ("diet", "halal"),
+}
+
+
+def test_every_not_really_term_has_a_test_restriction():
+    assert set(filters.NOT_REALLY) <= set(_RESTRICTION_FOR_TERM)
+
+
+@pytest.mark.parametrize("term,phrase", _NOT_REALLY_CASES)
+def test_not_really_phrase_is_allowed(term, phrase):
+    prof = profile(_RESTRICTION_FOR_TERM[term])
+    assert not blocked(make_recipe(lines=[f"1 cup {phrase}"]), prof), phrase
+
+
+@pytest.mark.parametrize("term", list(filters.NOT_REALLY))
+def test_plain_word_is_still_blocked(term):
+    assert blocked(make_recipe(lines=[f"1 cup {term}"]), profile(_RESTRICTION_FOR_TERM[term]))
+
+
+def test_kosher_meat_meal_allows_coconut_milk():
+    r = make_recipe(lines=["2 chicken thighs", "1 can coconut milk"])
+    assert not blocked(r, profile(("diet", "kosher")))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1 2/3 tbsp gluten free 1:1 flour",
+        "2 cups gluten-free all-purpose flour",
+        "1 cup flour (gluten-free)",
+        "1 cup flour, gluten free",
+        "200 g gluten-free spaghetti",
+    ],
+)
+def test_gluten_free_labels_in_real_world_formats(line):
+    assert not blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1 cup oat flour",  # oats are often cross-contaminated: needs a label
+        "gluten-free bread and wheat flour",  # the wheat is not excused
+        "1 cup almond flour and 1 cup all-purpose flour",
+        "1 cup buckwheat flour mixed with wheat flour",
+    ],
+)
+def test_gluten_still_blocked_when_not_clearly_free(line):
+    assert blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+
+
+def test_almond_flour_still_blocked_for_nut_allergy():
+    assert blocked(make_recipe(lines=["1 cup almond flour"]), profile(("allergy", "nuts")))
+
+
+def test_peanut_butter_ok_for_dairy_but_not_peanut_allergy():
+    r = make_recipe(lines=["2 tbsp peanut butter"])
+    assert not blocked(r, profile(("allergy", "dairy")))
+    assert blocked(r, profile(("allergy", "peanut")))
+
+
+def test_vegan_label_cannot_excuse_other_food_on_same_line():
+    assert blocked(make_recipe(lines=["1 tbsp vegan butter and 2 chicken thighs"]), profile(("diet", "vegan")))
+
+
+def test_vegan_shredded_cheese_ok_for_vegan():
+    assert not blocked(make_recipe(lines=["1 cup vegan shredded mozzarella cheese"]), profile(("diet", "vegan")))
+
+
+def test_vegan_label_does_not_cross_food_families():
+    assert blocked(make_recipe(lines=["2 cups vegan butter chicken sauce"]), profile(("diet", "vegan")))
+
+
+def test_dairy_free_shredded_mozzarella_ok_for_dairy_allergy():
+    r = make_recipe(lines=["1 cup dairy-free shredded mozzarella cheese"])
+    assert not blocked(r, profile(("allergy", "dairy")))

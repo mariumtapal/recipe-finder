@@ -107,13 +107,63 @@ DIET_TERMS: dict[str, list[str]] = {
     "halal": HALAL_FORBIDDEN,
 }
 
-# Phrases that contain a blocked word but are fine for these diets.
-_DIET_OK_PHRASES: dict[str, list[str]] = {
-    "wine": ["wine vinegar"],  # vinegar: alcohol is gone; widely accepted
-    "sherry": ["sherry vinegar"],
+# Phrases that contain a blocked word but are a DIFFERENT food, so they don't
+# count for that word, for allergies and diets alike. Each one is tested in
+# tests/test_filters.py. Only add a phrase if the food never contains the
+# allergen by definition (e.g. NOT "oat flour": oats are often contaminated
+# with wheat, so it needs a "gluten-free" label).
+NOT_REALLY: dict[str, list[str]] = {
+    # gluten family
+    "flour": [
+        "cassava flour", "rice flour", "brown rice flour", "coconut flour", "tapioca flour",
+        "chickpea flour", "garbanzo bean flour", "garbanzo flour", "potato flour", "corn flour",
+        "almond flour", "sorghum flour", "buckwheat flour", "arrowroot flour", "teff flour",
+        "millet flour", "quinoa flour", "banana flour",
+    ],
+    "pasta": ["rice pasta", "chickpea pasta", "lentil pasta", "quinoa pasta", "corn pasta", "bean pasta"],
+    "noodle": ["rice noodle", "glass noodle", "zucchini noodle", "kelp noodle", "shirataki noodle"],
+    "spaghetti": ["spaghetti squash", "zucchini spaghetti"],
+    "tortilla": ["corn tortilla"],
+    # dairy family
+    "milk": [
+        "coconut milk", "almond milk", "oat milk", "soy milk", "soya milk", "rice milk",
+        "cashew milk", "hemp milk", "pea milk", "flax milk",
+    ],
+    "cream": ["coconut cream", "cream of tartar", "cashew cream"],
+    "butter": [
+        "peanut butter", "almond butter", "cashew butter", "sunflower seed butter", "sunflower butter",
+        "apple butter", "cocoa butter", "nut butter", "seed butter",
+    ],
+    # meat (stock/broth are blocked as "usually meat")
     "broth": ["vegetable broth", "veggie broth", "mushroom broth"],
     "stock": ["vegetable stock", "veggie stock", "mushroom stock"],
+    # alcohol for halal: vinegar no longer contains alcohol; widely accepted
+    "wine": ["wine vinegar"],
+    "sherry": ["sherry vinegar"],
 }
+
+# Up to 3 DESCRIPTOR words between a label and the food, e.g.
+# "gluten free 1:1 flour", "gluten-free all-purpose flour", "vegan shredded cheese".
+# Only descriptors (never other foods or "and"), so "gluten-free bread and wheat
+# flour" still counts the wheat.
+_GAP_WORD = (
+    r"(?:\d[\d:/.x-]*|1-to-1|all-purpose|all|purpose|multi-purpose|measure-for-measure|cup-for-cup"
+    r"|baking|plain|self-rising|self-raising|organic|fine|white|brown|whole|shredded|grated|ground"
+    r"|sliced|smoked|italian|salted|unsalted|sweetened|unsweetened|original|style|blend)"
+)
+
+
+def _gap(term: str) -> str:
+    """Words allowed between a label and `term`: descriptors, plus words from the
+    SAME food family ("vegan mozzarella cheese"), but never a different family
+    ("vegan butter chicken" still counts the chicken)."""
+    family = next((ts for ts in ALLERGEN_TERMS.values() if term in ts), None)
+    if family is None and term in _MEAT:
+        family = _MEAT
+    alts = _GAP_WORD
+    if family:
+        alts = rf"(?:{_GAP_WORD}|{'|'.join(re.escape(w) for w in family if ' ' not in w)})"
+    return rf"(?:\s+{alts}){{0,3}}"
 # A plant-based / free-from word right before the term means it's a substitute.
 _SUBSTITUTE_WORDS = (
     r"(?:vegan|vegetarian|plant[- ]based|meatless|meat[- ]free|veggie|dairy[- ]free|non[- ]dairy)"
@@ -186,14 +236,17 @@ def _excuse_patterns(term: str, r: Restriction) -> list[str]:
     Avoid/dislike are never excused: the person doesn't want it in any form.
     """
     t = re.escape(term) + r"(?:e?s)?"
+    if r.type not in ("allergy", "diet"):
+        return []
+    pats = [re.escape(p) + r"(?:e?s)?" for p in NOT_REALLY.get(term, [])]
     if r.type == "allergy":
         free = "|".join(re.escape(w) for w in _allergy_free_words(r))
-        return [rf"(?:{free})[- ]free\s+(?:[a-z]+\s+)?{t}"]
-    if r.type != "diet":
-        return []
+        label = rf"(?:{free})[- ]free"
+        pats.append(rf"{label}{_gap(term)}\s+{t}")  # "gluten-free all-purpose flour"
+        pats.append(rf"{t}\s*[(,]\s*{label}\)?")  # "flour (gluten-free)", "flour, gluten free"
+        return pats
     diet = r.value.strip().lower()
-    pats = [re.escape(p) for p in _DIET_OK_PHRASES.get(term, [])]
-    pats.append(rf"{_SUBSTITUTE_WORDS}\s+(?:[a-z]+\s+)?{t}")
+    pats.append(rf"{_SUBSTITUTE_WORDS}{_gap(term)}\s+{t}")
     if diet in ("kosher", "halal"):
         pats.append(rf"\b{diet}(?:[- ]certified)?\s+{t}")  # "kosher gelatin", "halal sausage"
         if term in _PORK_STYLE:
