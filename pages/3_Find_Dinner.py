@@ -174,7 +174,8 @@ for i, recipe in enumerate(st.session_state["results"]):
                     for ing in need:
                         db.add_shopping_item(ing.name or ing.raw, ing.quantity, ing.unit, recipe.url)
                     st.toast(f"Added {len(need)} items")
-        if disliked:
+        # Only offer swaps when a disliked item is in the ingredient list (not just the title).
+        if disliked and any(c.kind == "dislike" for c in adapt.conflicts_for(recipe, profile)):
             with st.expander("Swap what you dislike with AI"):
                 # The recipe already fits diets/allergies; swaps are re-checked anyway.
                 _adapt_panel(recipe, key=f"m{i}", ask_kosher_style=False)

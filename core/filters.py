@@ -306,6 +306,16 @@ def _excused(line: str, term: str, r: Restriction) -> bool:
     return not contains_term(remainder, term)
 
 
+def _title_has_label(title: str, r: Restriction) -> bool:
+    """The title itself says the recipe fits: "Gluten-Free ...", "Vegan ...", "Kosher ..."."""
+    t = title.lower()
+    if r.type == "allergy":
+        return any(re.search(rf"\b{re.escape(w)}[- ]free\b", t) for w in _allergy_free_words(r))
+    if r.type == "diet":
+        return bool(re.search(_SUBSTITUTE_WORDS, t) or re.search(rf"\b{re.escape(r.value.strip().lower())}\b", t))
+    return False
+
+
 def _alternatives(line: str) -> list[str]:
     """Split "A or B" choices in an ingredient line.
 
@@ -344,14 +354,25 @@ def _has_safe_alternative(line: str, terms: list[str], r: Restriction) -> bool:
     return False
 
 
+def _only_negated(line: str, term: str) -> bool:
+    """True if every mention of `term` says it's ABSENT: "Garlic-Free Pesto",
+    "No Garlic Pesto", "sauce (without peanuts)", "nut free"."""
+    t = re.escape(term) + r"(?:e?s)?"
+    remainder = re.sub(rf"\b(?:no|without|minus)\s+{t}|{t}[- ]free\b|{t}-less\b", " ", line.lower())
+    return not contains_term(remainder, term)
+
+
 def _hits(lines: list[str], terms: list[str], r: Restriction | None) -> list[tuple[str, str]]:
     """(line, term) for each line containing one of the terms (first term per line)."""
     out = []
     for line in lines:
         for term in terms:
-            if contains_term(line, term) and not (r and _excused(line, term, r)):
-                out.append((line, term))
-                break
+            if not contains_term(line, term) or _only_negated(line, term):
+                continue
+            if r and _excused(line, term, r):
+                continue
+            out.append((line, term))
+            break
     return out
 
 
@@ -383,6 +404,8 @@ def find_conflict_details(
             for _, term in _hits([title], terms, r):
                 if r and any(contains_term(l, term) and _excused(l, term, r) for l in lines):
                     continue  # "Gluten Free Spaghetti" whose ingredient is gluten-free spaghetti
+                if r and _title_has_label(recipe.title, r):
+                    continue  # "Gluten Free Lemon Chicken Pasta": the ingredient lines are still checked
                 conflicts.append(
                     Conflict(kind=kind, value=value, term=term, line=recipe.title, in_title_only=True)
                 )

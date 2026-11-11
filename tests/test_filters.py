@@ -417,3 +417,35 @@ def test_conditional_gluten_free_is_a_reminder_not_a_silent_pass():
 
 def test_rolled_oats_not_matched_as_roll():
     assert not filters.contains_term("1 cup rolled oats", "roll")
+
+
+# ---- "X-free", "no X", "without X" mean the food is absent
+@pytest.mark.parametrize(
+    "title", ["5 Minute Garlic-Free Pesto Sauce", "No Garlic Pesto Recipe", "Pesto without garlic", "Garlic free pesto"]
+)
+def test_negated_mentions_are_not_dislike_hits(title):
+    r = make_recipe(title=title, lines=["2 cups basil", "1/4 cup olive oil"])
+    assert not blocked(r, profile(dislikes=["garlic"]))
+
+
+def test_negation_does_not_hide_a_real_mention():
+    r = make_recipe(title="Garlic-Free Pesto", lines=["2 cups basil", "1 clove garlic (optional)"])
+    assert blocked(r, profile(dislikes=["garlic"]))
+
+
+def test_no_peanuts_note_in_a_line_is_not_a_peanut_hit():
+    r = make_recipe(lines=["3 tbsp sauce (no peanuts)"])
+    assert not blocked(r, profile(("allergy", "peanut")))
+
+
+def test_labelled_title_does_not_block_but_lines_are_still_checked():
+    lines_ok = ["1 lb chicken", "12 oz box of gluten free spaghetti"]
+    r = make_recipe(title="Gluten Free Lemon Butter Chicken Pasta", lines=lines_ok)
+    assert not blocked(r, profile(("allergy", "gluten")))
+    r_bad = make_recipe(title="Gluten Free Lemon Butter Chicken Pasta", lines=lines_ok + ["2 tbsp flour"])
+    assert blocked(r_bad, profile(("allergy", "gluten")))
+
+
+def test_other_allergy_label_in_title_does_not_excuse():
+    r = make_recipe(title="Gluten-Free Peanut Noodles", lines=["200 g rice noodles"])
+    assert blocked(r, profile(("allergy", "peanut")))
