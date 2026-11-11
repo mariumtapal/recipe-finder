@@ -151,3 +151,18 @@ def test_llm_error_propagates_for_ui_to_handle(monkeypatch):
     monkeypatch.setattr(adapt.llm, "chat_json", broken)
     with pytest.raises(adapt.llm.LLMError):
         adapt.suggest_swaps(CHICKEN_ALFREDO, prof(("diet", "vegetarian")))
+
+
+def test_dislike_swap_offers_options_and_leftover_dislike_only_warns(monkeypatch):
+    r = make_recipe("Cilantro Lime Rice", 20, ["1 cup rice", "1/2 cup cilantro", "1 lime"])
+    p = UserProfile(dislikes=["cilantro"])
+    fake_llm(monkeypatch, {
+        "_SwapReply": {"swaps": [{"line_number": 1, "options": [{"ingredient": "1/2 cup parsley"}]}]},
+        "_AdaptReply": {"ingredients": ["1 cup rice", "1/4 cup cilantro", "1 lime"]},
+    })
+    (choice,) = adapt.suggest_swaps(r, p)  # title mention is NOT offered as a swap
+    assert choice.original == "1/2 cup cilantro"
+    assert [o.ingredient for o in choice.options] == ["1/2 cup parsley", adapt.LEAVE_OUT]
+    card = adapt.build_adapted(r, {"1/2 cup cilantro": "1/2 cup parsley"}, p)
+    assert not card.blocked  # dislikes never block
+    assert any("dislike" in n for n in card.safety_notes)

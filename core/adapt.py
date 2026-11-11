@@ -93,8 +93,11 @@ def needs_kosher_style(recipe: Recipe, profile: UserProfile) -> bool:
 def conflicts_for(
     recipe: Recipe, profile: UserProfile, kosher_style: KosherStyle | None = None
 ) -> list[Conflict]:
-    """The lines that must change (pure code)."""
-    return filters.find_conflict_details(recipe, profile, kosher_style)
+    """The ingredient lines that must change (pure code). Title-only mentions
+    ("Cilantro Lime Rice" with no cilantro line) have nothing to swap."""
+    return [
+        c for c in filters.find_conflict_details(recipe, profile, kosher_style) if not c.in_title_only
+    ]
 
 
 def _describe_profile(profile: UserProfile, kosher_style: KosherStyle | None) -> str:
@@ -225,7 +228,11 @@ def build_adapted(
         total_minutes=reply.total_minutes,
         ingredients=[Ingredient(raw=line) for line in ingredients],
     )
-    still = [c.message for c in filters.find_conflict_details(adapted, profile, kosher_style)]
+    remaining = filters.find_conflict_details(adapted, profile, kosher_style)
+    notes = safety_notes(recipe, profile, kosher_style)
+    leftover_dislikes = sorted({c.value for c in remaining if not c.hard})
+    if leftover_dislikes:  # dislikes never block; just say so
+        notes.append("Still contains something you dislike: " + ", ".join(leftover_dislikes) + ".")
     return AdaptedRecipe(
         title=f"{recipe.title} (adapted)",
         url=recipe.url,
@@ -233,8 +240,8 @@ def build_adapted(
         changes=reply.changes,
         cooking_notes=reply.cooking_notes[:4],
         total_minutes=reply.total_minutes,
-        safety_notes=safety_notes(recipe, profile, kosher_style),
-        still_conflicts=still,
+        safety_notes=notes,
+        still_conflicts=[c.message for c in remaining if c.hard],
     )
 
 

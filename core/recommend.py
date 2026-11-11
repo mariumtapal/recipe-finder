@@ -51,6 +51,10 @@ class RecommendResult(BaseModel):
     recipes: list[Recipe] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)  # friendly messages for the UI
     adaptable: list[AdaptableRecipe] = Field(default_factory=list)  # shown only if the user opts in
+    # recipe url -> what in it the user dislikes. Soft: the recipe is still shown.
+    dislikes: dict[str, list[str]] = Field(default_factory=dict)
+    # recipe url -> reminders like "use the gluten-free option in '...'". Soft too.
+    reminders: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class _Tally(BaseModel):
@@ -182,6 +186,8 @@ def run_pipeline(
     tally = _Tally()
     passing: list[Recipe] = []
     adaptable: list[AdaptableRecipe] = []
+    disliked: dict[str, list[str]] = {}
+    reminders: dict[str, list[str]] = {}
     seen: set[str] = set()
 
     for query in (queries or build_queries(request))[:MAX_SEARCHES]:
@@ -199,24 +205,38 @@ def run_pipeline(
                 tally.no_time += 1
             elif not filters.within_time(recipe, max_minutes):
                 tally.too_slow += 1
-            elif conflicts := filters.find_conflict_details(recipe, profile):
-                tally.conflicts += 1
-                if all(c.adaptable for c in conflicts):
-                    adaptable.append(AdaptableRecipe(recipe=recipe, conflicts=conflicts))
             else:
-                passing.append(recipe)
+                conflicts = filters.find_conflict_details(recipe, profile)
+                if any(c.hard for c in conflicts):
+                    tally.conflicts += 1
+                    if all(c.adaptable for c in conflicts):
+                        adaptable.append(AdaptableRecipe(recipe=recipe, conflicts=conflicts))
+                else:
+                    passing.append(recipe)
+                    # only soft conflicts: keep it, but label it
+                    if dl := sorted({c.value for c in conflicts if c.kind == "dislike"}):
+                        disliked[recipe.url] = dl
+                    if rm := list(dict.fromkeys(c.message for c in conflicts if c.kind == "choose-option")):
+                        reminders[recipe.url] = rm
         if len(passing) >= n:
             break  # enough: don't spend another search credit
 
     def score(r: Recipe) -> float:
         return ranking.score_recipe(r, pantry, favorites)
 
-    top = sorted(passing, key=score, reverse=True)[:n]
+    # Recipes without dislikes first, then by score.
+    top = sorted(passing, key=lambda r: (r.url in disliked, -score(r)))[:n]
     if len(top) < n:
         notes.append(_shortfall_message(len(top), n, max_minutes, tally))
     # Fewest swaps first (less to change = more likely to work), then best score.
     adaptable.sort(key=lambda a: (len(a.conflicts), -score(a.recipe)))
-    return RecommendResult(recipes=top, notes=notes, adaptable=adaptable[:MAX_ADAPTABLE])
+    return RecommendResult(
+        recipes=top,
+        notes=notes,
+        adaptable=adaptable[:MAX_ADAPTABLE],
+        dislikes={r.url: disliked[r.url] for r in top if r.url in disliked},
+        reminders={r.url: reminders[r.url] for r in top if r.url in reminders},
+    )
 
 
 def _scrape_all(urls: list[str], scrape_fn: Callable[[str], Recipe | None]) -> list[Recipe | None]:

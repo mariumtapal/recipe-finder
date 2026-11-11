@@ -37,6 +37,17 @@ ALLERGEN_TERMS: dict[str, list[str]] = {
         "wheat", "flour", "bread", "breadcrumb", "panko", "pasta", "noodle", "couscous",
         "bulgur", "barley", "rye", "seitan", "soy sauce", "tortilla", "spaghetti",
         "macaroni", "semolina", "farro", "beer",
+        # pasta shapes (recipes rarely say "pasta" next to them)
+        "linguine", "fettuccine", "fettucine", "penne", "rigatoni", "fusilli", "farfalle", "orzo",
+        "lasagna", "lasagne", "ravioli", "tortellini", "gnocchi", "capellini", "angel hair",
+        "vermicelli", "bucatini", "orecchiette", "ziti", "cavatappi", "rotini", "pappardelle",
+        "tagliatelle", "conchiglie", "shells", "elbows", "udon", "ramen", "soba", "lo mein",
+        # grains and wheat varieties
+        "spelt", "kamut", "triticale", "einkorn", "emmer", "durum", "farina", "malt",
+        # baked goods and doughs
+        "cracker", "crouton", "pita", "naan", "bagel", "bun", "roll", "brioche", "croissant",
+        "biscuit", "pastry", "phyllo", "filo", "pie crust", "pizza dough", "dough", "stuffing",
+        "matzo", "pretzel", "graham", "wonton", "dumpling", "pierogi", "batter", "cake", "cookie",
     ],
     "soy": ["soy", "soya", "tofu", "tempeh", "edamame", "miso", "tamari"],
     "fish": [
@@ -120,9 +131,18 @@ NOT_REALLY: dict[str, list[str]] = {
         "almond flour", "sorghum flour", "buckwheat flour", "arrowroot flour", "teff flour",
         "millet flour", "quinoa flour", "banana flour",
     ],
-    "pasta": ["rice pasta", "chickpea pasta", "lentil pasta", "quinoa pasta", "corn pasta", "bean pasta"],
+    "pasta": [
+        "rice pasta", "chickpea pasta", "lentil pasta", "quinoa pasta", "corn pasta", "bean pasta",
+        # cooking water comes from the pasta, which is checked on its own line
+        "pasta water", "pasta cooking water",
+    ],
     "noodle": ["rice noodle", "glass noodle", "zucchini noodle", "kelp noodle", "shirataki noodle"],
-    "spaghetti": ["spaghetti squash", "zucchini spaghetti"],
+    "vermicelli": ["rice vermicelli"],
+    "cracker": ["rice cracker"],
+    "cake": ["rice cake"],
+    "roll": ["rice paper roll"],
+    "shells": ["taco shells", "corn taco shells"],  # hard taco shells are corn
+    "spaghetti": ["spaghetti squash", "zucchini spaghetti", "spaghetti water", "spaghetti cooking water"],
     "tortilla": ["corn tortilla"],
     # dairy family
     "milk": [
@@ -141,6 +161,16 @@ NOT_REALLY: dict[str, list[str]] = {
     "wine": ["wine vinegar"],
     "sherry": ["sherry vinegar"],
 }
+
+# Pasta made from naturally gluten-free bases: "brown rice spaghetti", "chickpea penne".
+_GF_PASTA_BASES = ("rice", "chickpea", "lentil", "quinoa", "corn", "bean")
+_PASTA_WORDS = (
+    "pasta", "spaghetti", "noodle", "linguine", "fettuccine", "penne", "rigatoni", "fusilli",
+    "farfalle", "macaroni", "elbows", "shells", "rotini", "lasagna", "ziti", "capellini",
+)
+for _shape in _PASTA_WORDS:
+    NOT_REALLY.setdefault(_shape, [])
+    NOT_REALLY[_shape] += [f"{base} {_shape}" for base in _GF_PASTA_BASES if f"{base} {_shape}" not in NOT_REALLY[_shape]]
 
 # Up to 3 DESCRIPTOR words between a label and the food, e.g.
 # "gluten free 1:1 flour", "gluten-free all-purpose flour", "vegan shredded cheese".
@@ -164,6 +194,8 @@ def _gap(term: str) -> str:
     if family:
         alts = rf"(?:{_GAP_WORD}|{'|'.join(re.escape(w) for w in family if ' ' not in w)})"
     return rf"(?:\s+{alts}){{0,3}}"
+
+
 # A plant-based / free-from word right before the term means it's a substitute.
 _SUBSTITUTE_WORDS = (
     r"(?:vegan|vegetarian|plant[- ]based|meatless|meat[- ]free|veggie|dairy[- ]free|non[- ]dairy)"
@@ -172,7 +204,7 @@ _SUBSTITUTE_WORDS = (
 
 class Conflict(BaseModel):
     """One reason a recipe doesn't fit, with the exact line that caused it."""
-    kind: Literal["allergy", "diet", "avoid", "dislike", "kosher-mixing", "unverifiable"]
+    kind: Literal["allergy", "diet", "avoid", "dislike", "kosher-mixing", "unverifiable", "choose-option"]
     value: str  # e.g. "peanut", "kosher", "cilantro"
     term: str  # the word we matched
     line: str  # the ingredient line (or recipe title) where it was found
@@ -182,10 +214,18 @@ class Conflict(BaseModel):
     def message(self) -> str:
         if self.kind == "unverifiable":
             return "no ingredient list found, so restrictions can't be verified"
+        if self.kind == "choose-option":
+            return f"{self.value}: use the {self.value} option in '{self.line.strip()}'"
         if self.kind == "kosher-mixing":
             return f"kosher: mixes meat and dairy ('{self.line.strip()}')"
         label = "dislike" if self.kind == "dislike" else f"{self.kind} '{self.value}'"
         return f"{label}: found '{self.term}' in '{self.line.strip()}'"
+
+    @property
+    def hard(self) -> bool:
+        """Hard conflicts remove a recipe. Dislikes are soft: the recipe is still
+        shown (ranked lower, labelled) and the user can swap the ingredient."""
+        return self.kind not in ("dislike", "choose-option")
 
     @property
     def adaptable(self) -> bool:
@@ -243,7 +283,7 @@ def _excuse_patterns(term: str, r: Restriction) -> list[str]:
         free = "|".join(re.escape(w) for w in _allergy_free_words(r))
         label = rf"(?:{free})[- ]free"
         pats.append(rf"{label}{_gap(term)}\s+{t}")  # "gluten-free all-purpose flour"
-        pats.append(rf"{t}\s*[(,]\s*{label}\)?")  # "flour (gluten-free)", "flour, gluten free"
+        pats.append(rf"{t}\s*[(,]\s*{label}\s*(?:\)|,|$)")  # "flour (gluten-free)", "flour, gluten free"
         return pats
     diet = r.value.strip().lower()
     pats.append(rf"{_SUBSTITUTE_WORDS}{_gap(term)}\s+{t}")
@@ -264,6 +304,44 @@ def _excused(line: str, term: str, r: Restriction) -> bool:
     for p in patterns:
         remainder = re.sub(p, " ", remainder)
     return not contains_term(remainder, term)
+
+
+def _alternatives(line: str) -> list[str]:
+    """Split "A or B" choices in an ingredient line.
+
+    "1 cup vegetable or chicken broth" -> ["1 cup vegetable", "chicken broth",
+    "1 cup vegetable broth"]: a short first choice also gets the last choice's
+    final word, so "vegetable" is read as "vegetable broth".
+    """
+    parts = [p.strip(" ,()") for p in re.split(r"\bor\b", line.lower())]
+    if len(parts) < 2:
+        return []
+    tail = parts[-1].split()[-1] if parts[-1].split() else ""
+    alts = list(parts)
+    alts += [f"{p} {tail}" for p in parts[:-1] if tail and not p.endswith(tail)]
+    return alts
+
+
+def _has_safe_alternative(line: str, terms: list[str], r: Restriction) -> bool:
+    """True if one of the line's "or" choices is CLEARLY safe: it has a label or
+    known-safe phrase ("gluten-free", "vegetable broth"), not just a different
+    word. "butter or margarine" stays blocked (margarine can contain dairy)."""
+    if r.type == "allergy":
+        free = "|".join(re.escape(w) for w in _allergy_free_words(r))
+        if re.search(rf"\(\s*(?:{free})[- ]free\b", line.lower()):
+            return True  # "pasta (gluten-free if you want the dish to be GF)"
+    for alt in _alternatives(line):
+        if _hits([alt], terms, r):
+            continue
+        excused_term = any(contains_term(alt, t) and _excused(alt, t, r) for t in terms)
+        labelled = r.type == "allergy" and any(
+            re.search(rf"\b{re.escape(w)}[- ]free\b", alt) for w in _allergy_free_words(r)
+        )
+        if r.type == "diet" and re.search(_SUBSTITUTE_WORDS, alt):
+            labelled = True
+        if excused_term or labelled:
+            return True
+    return False
 
 
 def _hits(lines: list[str], terms: list[str], r: Restriction | None) -> list[tuple[str, str]]:
@@ -295,9 +373,16 @@ def find_conflict_details(
     def add(kind, value, terms, r):
         line_hits = _hits(lines, terms, r)
         for line, term in line_hits:
-            conflicts.append(Conflict(kind=kind, value=value, term=term, line=line))
+            if r and _has_safe_alternative(line, terms, r):
+                # "spaghetti (regular or gluten-free)": fine, but remind the cook
+                label = f"{value}-free" if r.type == "allergy" else value
+                conflicts.append(Conflict(kind="choose-option", value=label, term=term, line=line))
+            else:
+                conflicts.append(Conflict(kind=kind, value=value, term=term, line=line))
         if not line_hits:
             for _, term in _hits([title], terms, r):
+                if r and any(contains_term(l, term) and _excused(l, term, r) for l in lines):
+                    continue  # "Gluten Free Spaghetti" whose ingredient is gluten-free spaghetti
                 conflicts.append(
                     Conflict(kind=kind, value=value, term=term, line=recipe.title, in_title_only=True)
                 )
@@ -335,4 +420,6 @@ def passes_filters(
     max_minutes: int,
     allow_unknown_time: bool = False,
 ) -> bool:
-    return within_time(recipe, max_minutes, allow_unknown_time) and not find_conflicts(recipe, profile)
+    """Time limit + hard conflicts (allergies, diets, avoid). Dislikes don't block."""
+    hard = [c for c in find_conflict_details(recipe, profile) if c.hard]
+    return within_time(recipe, max_minutes, allow_unknown_time) and not hard

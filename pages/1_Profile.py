@@ -52,4 +52,4 @@ def preference_section(kind: str, title: str, items: list[str], placeholder: str
 
 preference_section("like", "Likes", profile.likes, "e.g. salmon, spicy food, Thai")
 preference_section("dislike", "Dislikes", profile.dislikes, "e.g. cilantro, olives")
-st.caption("Dislikes are also used as hard filters: recipes containing them are dropped.")
+st.caption("Dislikes are soft: recipes containing them still show up (lower in the list, labelled), and you can ask AI to swap the ingredient.")

@@ -202,3 +202,31 @@ def test_too_slow_recipes_are_not_adaptable():
     profile = UserProfile(restrictions=[Restriction(type="diet", value="vegetarian")])
     result = run(profile=profile, max_minutes=30)
     assert "Slow Stew" not in {a.recipe.title for a in result.adaptable}
+
+
+# ---------------------------------------------------------------- soft dislikes
+def test_dislikes_do_not_remove_recipes_but_rank_them_lower_and_label_them():
+    profile = UserProfile(dislikes=["lemon"])
+    result = run(profile=profile)
+    titles = [r.title for r in result.recipes]
+    assert "Fast Salmon" in titles  # contains lemon, still shown
+    assert titles[-1] == "Fast Salmon"  # but after recipes without dislikes
+    assert result.dislikes == {"https://a.com/fast": ["lemon"]}
+
+
+def test_dislike_plus_allergy_is_still_removed():
+    profile = UserProfile(dislikes=["pasta"], restrictions=[Restriction(type="allergy", value="nuts")])
+    result = run(profile=profile)
+    assert "Pesto Pasta" not in {r.title for r in result.recipes}
+
+
+def test_or_choice_recipe_is_shown_with_reminder():
+    page = make_recipe("Aglio e Olio", 20, ["1 lb spaghetti (regular or gluten-free)", "4 cloves garlic"], "https://g.com/a")
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="gluten")])
+    result = recommend.run_pipeline(
+        "pasta", 30, 5, profile=profile, pantry=[], favorites=[],
+        search_fn=fake_search([page.url])[0], scrape_fn=lambda u: page, queries=["q recipe"],
+    )
+    assert [r.title for r in result.recipes] == ["Aglio e Olio"]
+    assert "use the gluten-free option" in result.reminders[page.url][0]
+    assert result.dislikes == {}

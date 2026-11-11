@@ -256,6 +256,9 @@ _NOT_REALLY_CASES = [(term, phrase) for term, phrases in filters.NOT_REALLY.item
 _RESTRICTION_FOR_TERM = {
     "flour": ("allergy", "gluten"), "pasta": ("allergy", "gluten"), "noodle": ("allergy", "gluten"),
     "spaghetti": ("allergy", "gluten"), "tortilla": ("allergy", "gluten"),
+    "vermicelli": ("allergy", "gluten"), "cracker": ("allergy", "gluten"), "cake": ("allergy", "gluten"),
+    "roll": ("allergy", "gluten"), "shells": ("allergy", "gluten"),
+    **{shape: ("allergy", "gluten") for shape in filters._PASTA_WORDS},
     "milk": ("allergy", "dairy"), "cream": ("allergy", "dairy"), "butter": ("allergy", "dairy"),
     "broth": ("diet", "vegetarian"), "stock": ("diet", "vegetarian"),
     "wine": ("diet", "halal"), "sherry": ("diet", "halal"),
@@ -334,3 +337,83 @@ def test_vegan_label_does_not_cross_food_families():
 def test_dairy_free_shredded_mozzarella_ok_for_dairy_allergy():
     r = make_recipe(lines=["1 cup dairy-free shredded mozzarella cheese"])
     assert not blocked(r, profile(("allergy", "dairy")))
+
+
+def test_dislikes_are_soft_in_passes_filters():
+    r = make_recipe(minutes=20, lines=["1 bunch cilantro"])
+    assert filters.passes_filters(r, profile(dislikes=["cilantro"]), 30)
+    assert not filters.passes_filters(r, profile(("avoid", "cilantro")), 30)  # avoid stays hard
+
+
+# ---- "or" choices, cooking water, titles
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1 pound spaghetti pasta (regular or gluten-free)",
+        "1 pound gluten-free spaghetti (or normal spaghetti if you're not gluten-free)",
+    ],
+)
+def test_line_offering_a_gluten_free_choice_is_soft(line):
+    (c,) = filters.find_conflict_details(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+    assert c.kind == "choose-option" and not c.hard
+
+
+def test_vegetable_or_chicken_broth_is_soft_for_vegetarian():
+    (c,) = filters.find_conflict_details(make_recipe(lines=["1 cup vegetable or chicken broth"]),
+                                         profile(("diet", "vegetarian")))
+    assert c.kind == "choose-option"
+
+
+@pytest.mark.parametrize(
+    "line,restriction",
+    [
+        ("2 tbsp butter or margarine", ("allergy", "dairy")),  # margarine can contain dairy
+        ("1 cup flour or bread crumbs", ("allergy", "gluten")),
+        ("1 cup chicken or beef broth", ("diet", "vegetarian")),
+    ],
+)
+def test_or_without_a_clearly_safe_choice_stays_hard(line, restriction):
+    assert not filters.passes_filters(make_recipe(lines=[line]), profile(restriction), 60)
+
+
+def test_pasta_water_is_not_counted_as_gluten():
+    r = make_recipe(lines=["200 g gluten-free penne", "1/2 cup reserved pasta water"])
+    assert not blocked(r, profile(("allergy", "gluten")))
+
+
+def test_title_mention_ok_when_ingredient_is_labelled():
+    r = make_recipe(title="Gluten Free Garlic Spaghetti (Spaghetti Aglio e Olio)",
+                    lines=["12 oz gluten-free spaghetti", "4 cloves garlic"])
+    assert not blocked(r, profile(("allergy", "gluten")))
+
+
+def test_title_mention_still_blocks_when_ingredient_not_labelled():
+    r = make_recipe(title="Peanut Noodles", lines=["200 g rice noodles", "3 tbsp sauce"])
+    assert blocked(r, profile(("allergy", "peanut")))
+
+
+
+# ---- every gluten term (pasta shapes, grains, baked goods) is tested
+@pytest.mark.parametrize("term", filters.ALLERGEN_TERMS["gluten"])
+def test_gluten_allergy_blocks_every_term(term):
+    assert blocked(make_recipe(lines=[f"1 cup {term}"]), profile(("allergy", "gluten")))
+
+
+@pytest.mark.parametrize("line", ["1 pound dried linguine", "12 oz penne rigate", "1 cup orzo", "2 cups egg noodles"])
+def test_gluten_blocks_real_pasta_lines(line):
+    assert blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+
+
+@pytest.mark.parametrize("line", ["12 oz gluten-free penne", "1 lb gluten free linguine", "8 oz brown rice spaghetti"])
+def test_gluten_free_pasta_shapes_pass(line):
+    assert not blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+
+
+def test_conditional_gluten_free_is_a_reminder_not_a_silent_pass():
+    r = make_recipe(lines=["7-9 oz pasta (gluten-free if you want the dish to be GF)"])
+    (c,) = filters.find_conflict_details(r, profile(("allergy", "gluten")))
+    assert c.kind == "choose-option"
+
+
+def test_rolled_oats_not_matched_as_roll():
+    assert not filters.contains_term("1 cup rolled oats", "roll")

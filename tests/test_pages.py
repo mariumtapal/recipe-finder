@@ -94,3 +94,32 @@ def test_adapt_section_hidden_unless_opted_in(monkeypatch):
     at.button[0].click()
     at.run()
     assert not any("Could work with AI changes" in s.value for s in at.subheader)
+
+
+def test_disliked_recipe_is_shown_with_label_and_swap(monkeypatch):
+    from core import adapt, recommend
+
+    db.add_preference("dislike", "cilantro")
+    r = make_recipe("Cilantro Lime Rice", 20, ["1 cup rice", "1/2 cup cilantro"], "https://x.test/rice")
+    fake = recommend.RecommendResult(recipes=[r], dislikes={r.url: ["cilantro"]})
+    monkeypatch.setattr(recommend, "recommend_with_notes", lambda *a, **k: fake)
+    monkeypatch.setattr(adapt, "suggest_swaps", lambda recipe, p, style: [
+        adapt.SwapChoice(original="1/2 cup cilantro", reason="dislike", options=[
+            adapt.SwapOption(ingredient="1/2 cup parsley"), adapt.SwapOption(ingredient=adapt.LEAVE_OUT),
+        ])
+    ])
+    monkeypatch.setattr(adapt, "build_adapted", lambda recipe, picks, p, style: adapt.AdaptedRecipe(
+        title="Cilantro Lime Rice (adapted)", url=recipe.url, ingredients=["1 cup rice", picks["1/2 cup cilantro"]],
+    ))
+
+    at = AppTest.from_file(str(ROOT / "pages" / "3_Find_Dinner.py"), default_timeout=20).run()
+    at.text_input[0].input("rice")
+    at.button[0].click()
+    at.run()
+    assert any("Cilantro Lime Rice" == s.value for s in at.subheader)
+    assert any("dislike" in w.value for w in at.warning)
+    # The swap panel is the same _adapt_panel the adapt-flow test clicks through.
+    # (AppTest can't click buttons while a star-rating widget is unset, so we only
+    # check the panel is offered here.)
+    assert at.button(key="swapbtn_m0").label == "Show swap options"
+    assert not at.exception, at.exception

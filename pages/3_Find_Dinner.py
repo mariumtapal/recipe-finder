@@ -12,6 +12,8 @@ st.session_state.setdefault("notes", [])  # pipeline messages, e.g. why fewer th
 st.session_state.setdefault("saved_ratings", {})  # recipe url -> rating already stored
 st.session_state.setdefault("adaptable", [])  # recipes AI could adapt (shown only if opted in)
 st.session_state.setdefault("show_adaptable", False)
+st.session_state.setdefault("dislikes", {})  # recipe url -> disliked items it contains
+st.session_state.setdefault("reminders", {})  # recipe url -> e.g. "use the gluten-free option"
 
 with st.form("search"):
     request = st.text_input("What are you in the mood for?", placeholder="fish, pasta, something with chicken...")
@@ -38,18 +40,98 @@ if submitted and request.strip():
             st.session_state["results"] = result.recipes
             st.session_state["notes"] = result.notes
             st.session_state["adaptable"] = result.adaptable
+            st.session_state["dislikes"] = result.dislikes
+            st.session_state["reminders"] = result.reminders
             st.session_state["show_adaptable"] = allow_adapt
             st.session_state["saved_ratings"] = {}
         except Exception as e:  # don't crash the whole page on an API hiccup
             st.session_state["results"] = []
             st.session_state["notes"] = []
             st.session_state["adaptable"] = []
+            st.session_state["dislikes"] = {}
+            st.session_state["reminders"] = {}
             st.error(f"Something went wrong while searching: {e}")
 
+pantry = db.list_pantry()
+profile = db.get_profile()
+
+
+# ------------------------------------------------------------ AI adaptation helpers
+def _option_label(option: adapt.SwapOption) -> str:
+    return f"{option.ingredient} — {option.note}" if option.note else option.ingredient
+
+
+def _show_card(card: adapt.AdaptedRecipe, key: str) -> None:
+    if card.blocked:
+        st.error("The AI's version still doesn't fit, so it's blocked:\n\n- " + "\n- ".join(card.still_conflicts))
+        return
+    st.success(f"**{card.title}**" + (f" · ⏱ about {card.total_minutes} min" if card.total_minutes else ""))
+    st.markdown("**Ingredients**\n" + "\n".join(f"- {line}" for line in card.ingredients))
+    if card.changes:
+        st.markdown("**What changed**\n" + "\n".join(f"- {c}" for c in card.changes))
+    if card.cooking_notes:
+        st.markdown("**Cooking notes**\n" + "\n".join(f"- {c}" for c in card.cooking_notes))
+    for note in card.safety_notes:
+        if note.startswith("⚠️"):
+            st.warning(note)
+        else:
+            st.caption(note)
+    st.link_button("Open original recipe (follow its steps with these swaps)", card.url)
+    adapted = Recipe(url=card.url, title=card.title, ingredients=[Ingredient(raw=x) for x in card.ingredients])
+    _, need = ranking.split_by_pantry(adapted, pantry)
+    if need and st.button("Add missing to shopping list", key=f"adapt_shop_{key}"):
+        for ing in need:
+            db.add_shopping_item(ing.raw, None, None, card.url)
+        st.toast(f"Added {len(need)} items")
+
+
+def _adapt_panel(recipe: Recipe, key: str, ask_kosher_style: bool = True) -> None:
+    """Swap options -> user picks -> adapted card. Used for recipes that don't fit
+    and for recipes that contain something the user dislikes."""
+    style = None
+    if ask_kosher_style and adapt.needs_kosher_style(recipe, profile):
+        style = st.radio(
+            "Kosher: should this be a meat or a dairy meal?",
+            ["meat", "dairy"], index=None, horizontal=True, key=f"style_{key}",
+        )
+    ready = style is not None or not (ask_kosher_style and adapt.needs_kosher_style(recipe, profile))
+
+    if st.button("Show swap options", key=f"swapbtn_{key}", disabled=not ready):
+        with st.spinner("Asking the AI for swaps..."):
+            try:
+                st.session_state[f"swaps_{key}"] = (style, adapt.suggest_swaps(recipe, profile, style))
+                st.session_state.pop(f"card_{key}", None)
+            except Exception:
+                st.error("The AI couldn't suggest swaps right now (it may be busy). Try again in a minute.")
+
+    saved = st.session_state.get(f"swaps_{key}")
+    if saved and saved[0] == style:
+        choices = saved[1]
+        if not choices:
+            st.info("Nothing in the ingredient list needs to change.")
+        picks: dict[str, str] = {}
+        for n, choice in enumerate(choices):
+            option = st.radio(
+                f"Replace **{choice.original}**",
+                choice.options, format_func=_option_label, key=f"pick_{key}_{n}",
+            )
+            st.caption(f"Why: {choice.reason}")
+            picks[choice.original] = option.ingredient
+        if choices and st.button("Make adapted version", key=f"makebtn_{key}", type="primary"):
+            with st.spinner("Adjusting amounts and cooking notes..."):
+                try:
+                    st.session_state[f"card_{key}"] = adapt.build_adapted(recipe, picks, profile, style)
+                except Exception:
+                    st.error("The AI couldn't adapt this recipe right now. Try again in a minute.")
+
+    if card := st.session_state.get(f"card_{key}"):
+        _show_card(card, key)
+
+
+# ------------------------------------------------------------ results
 for note in st.session_state["notes"]:
     st.info(note)
 
-pantry = db.list_pantry()
 for i, recipe in enumerate(st.session_state["results"]):
     have, need = ranking.split_by_pantry(recipe, pantry)
     with st.container(border=True):
@@ -65,6 +147,11 @@ for i, recipe in enumerate(st.session_state["results"]):
             st.caption(" · ".join(meta))
             if recipe.why_it_fits:
                 st.write(recipe.why_it_fits)
+            disliked = st.session_state["dislikes"].get(recipe.url)
+            if disliked:
+                st.warning("Contains something you dislike: " + ", ".join(disliked))
+            for reminder in st.session_state["reminders"].get(recipe.url, []):
+                st.warning("Remember to " + reminder.split(": ", 1)[1])
             if have:
                 st.markdown("**You have:** " + ", ".join(ing.name or ing.raw for ing in have))
             if need:
@@ -87,42 +174,17 @@ for i, recipe in enumerate(st.session_state["results"]):
                     for ing in need:
                         db.add_shopping_item(ing.name or ing.raw, ing.quantity, ing.unit, recipe.url)
                     st.toast(f"Added {len(need)} items")
+        if disliked:
+            with st.expander("Swap what you dislike with AI"):
+                # The recipe already fits diets/allergies; swaps are re-checked anyway.
+                _adapt_panel(recipe, key=f"m{i}", ask_kosher_style=False)
 
 
 # ------------------------------------------------------------ AI adaptation (opt-in)
-def _option_label(option: adapt.SwapOption) -> str:
-    return f"{option.ingredient} — {option.note}" if option.note else option.ingredient
-
-
-def _show_card(card: adapt.AdaptedRecipe, j: int) -> None:
-    if card.blocked:
-        st.error("The AI's version still doesn't fit, so it's blocked:\n\n- " + "\n- ".join(card.still_conflicts))
-        return
-    st.success(f"**{card.title}**" + (f" · ⏱ about {card.total_minutes} min" if card.total_minutes else ""))
-    st.markdown("**Ingredients**\n" + "\n".join(f"- {line}" for line in card.ingredients))
-    if card.changes:
-        st.markdown("**What changed**\n" + "\n".join(f"- {c}" for c in card.changes))
-    if card.cooking_notes:
-        st.markdown("**Cooking notes**\n" + "\n".join(f"- {c}" for c in card.cooking_notes))
-    for note in card.safety_notes:
-        if note.startswith("⚠️"):
-            st.warning(note)
-        else:
-            st.caption(note)
-    st.link_button("Open original recipe (follow its steps with these swaps)", card.url)
-    adapted = Recipe(url=card.url, title=card.title, ingredients=[Ingredient(raw=x) for x in card.ingredients])
-    _, need = ranking.split_by_pantry(adapted, pantry)
-    if need and st.button("Add missing to shopping list", key=f"adapt_shop_{j}"):
-        for ing in need:
-            db.add_shopping_item(ing.raw, None, None, card.url)
-        st.toast(f"Added {len(need)} items")
-
-
 if st.session_state["show_adaptable"] and st.session_state["adaptable"]:
     st.divider()
     st.subheader("🤖 Could work with AI changes")
     st.caption("These don't fit as written. AI can suggest swaps; the app re-checks every result against your profile.")
-    profile = db.get_profile()
 
     for j, item in enumerate(st.session_state["adaptable"]):
         recipe = item.recipe
@@ -130,45 +192,7 @@ if st.session_state["show_adaptable"] and st.session_state["adaptable"]:
             st.markdown(f"**{recipe.title}**  \n⏱ {recipe.total_minutes} min · {recipe.source_site or ''}")
             st.caption("Doesn't fit because: " + "; ".join(dict.fromkeys(c.message for c in item.conflicts)))
             st.link_button("Open original recipe", recipe.url)
-
             with st.expander("Adapt with AI"):
-                style = None
-                if adapt.needs_kosher_style(recipe, profile):
-                    style = st.radio(
-                        "Kosher: should this be a meat or a dairy meal?",
-                        ["meat", "dairy"], index=None, horizontal=True, key=f"style_{j}",
-                    )
-                ready = style is not None or not adapt.needs_kosher_style(recipe, profile)
-
-                if st.button("Show swap options", key=f"swapbtn_{j}", disabled=not ready):
-                    with st.spinner("Asking the AI for swaps..."):
-                        try:
-                            st.session_state[f"swaps_{j}"] = (style, adapt.suggest_swaps(recipe, profile, style))
-                            st.session_state.pop(f"card_{j}", None)
-                        except Exception:
-                            st.error("The AI couldn't suggest swaps right now (it may be busy). Try again in a minute.")
-
-                saved = st.session_state.get(f"swaps_{j}")
-                if saved and saved[0] == style:
-                    choices = saved[1]
-                    if not choices:
-                        st.info("With that choice, nothing needs to change. This recipe already fits.")
-                    picks: dict[str, str] = {}
-                    for k, choice in enumerate(choices):
-                        option = st.radio(
-                            f"Replace **{choice.original}**",
-                            choice.options, format_func=_option_label, key=f"pick_{j}_{k}",
-                        )
-                        st.caption(f"Why: {choice.reason}")
-                        picks[choice.original] = option.ingredient
-                    if choices and st.button("Make adapted version", key=f"makebtn_{j}", type="primary"):
-                        with st.spinner("Adjusting amounts and cooking notes..."):
-                            try:
-                                st.session_state[f"card_{j}"] = adapt.build_adapted(recipe, picks, profile, style)
-                            except Exception:
-                                st.error("The AI couldn't adapt this recipe right now. Try again in a minute.")
-
-                if card := st.session_state.get(f"card_{j}"):
-                    _show_card(card, j)
+                _adapt_panel(recipe, key=str(j))
 elif st.session_state["show_adaptable"] and submitted:
     st.caption("No recipes were close enough to adapt for this search.")
