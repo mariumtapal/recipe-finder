@@ -3,11 +3,17 @@
 What runs today:
 
  1. Load context:    db.get_profile(), db.list_pantry(), db.list_favorites()
- 2. Queries:         suggest_queries() - ONE Gemini call (llm.chat_json) writes up to 3
+ 2. Plan:            suggest_queries() - ONE Gemini call (llm.chat_json) writes up to 3
                      specific single-dish queries using the request, profile and
                      favorites. Falls back to build_queries() (plain "<request> recipe")
-                     if the LLM isn't configured or fails. Queries run one at a time and
-                     stop as soon as there are enough recipes, to save search credits.
+                     if the LLM isn't configured or fails.
+ 2b. AGENT LOOP:     run the first query; then, if there aren't enough recipes yet,
+                     agent_decide() shows Gemini what happened (how many fit, how many
+                     were too slow / conflicted / unreadable, which queries were tried)
+                     and GEMINI DECIDES the next action: search again with a query it
+                     writes, or stop. Code guardrails: at most MAX_SEARCHES searches,
+                     no repeated queries, and every recipe still goes through the code
+                     filters, so the agent steers the search but never decides safety.
  3. Search:          search.web_search() - blocked sites and duplicate pages removed.
  4. Scrape:          scrape.scrape_recipe() on all candidates, in parallel.
  5. Parse:           TODO - ingredients.parse_ingredients(). Filters work on the raw
@@ -25,6 +31,7 @@ Set USE_FAKE_RECOMMEND=1 in .env to use the sample recipes instead (no API calls
 import os
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -55,6 +62,8 @@ class RecommendResult(BaseModel):
     dislikes: dict[str, list[str]] = Field(default_factory=dict)
     # recipe url -> reminders like "use the gluten-free option in '...'". Soft too.
     reminders: dict[str, list[str]] = Field(default_factory=dict)
+    # What the agent did, step by step (shown in the UI so the reasoning is visible).
+    agent_steps: list[str] = Field(default_factory=list)
 
 
 class _Tally(BaseModel):
@@ -84,6 +93,8 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
         pantry=db.list_pantry(),
         favorites=favorites,
         queries=queries,
+        # If the AI was unreachable for planning, don't keep calling it: follow the plan.
+        decide_fn=None if note else agent_decide,
     )
     if note:
         result.notes.insert(0, note)
@@ -163,6 +174,105 @@ def _clean_queries(raw: list[str]) -> list[str]:
     return out[:MAX_SEARCHES]
 
 
+# ------------------------------------------------------------ the agent's decision
+class AgentContext(BaseModel):
+    """Everything the agent sees after a search round."""
+    request: str
+    max_minutes: int
+    wanted: int
+    restrictions: list[str]
+    tried: list[str]  # queries already searched
+    found: list[str]  # titles of recipes that fit so far
+    too_slow: int
+    no_time: int
+    conflicts: int
+    unreadable: int
+    planned: list[str]  # remaining queries from the original plan (suggestions)
+    searches_left: int
+
+
+class AgentDecision(BaseModel):
+    action: Literal["search", "stop"]
+    query: str | None = None  # required when action == "search"
+    reason: str = ""  # one short sentence, shown to the user
+
+
+_AGENT_PROMPT = """You are a recipe-search agent. Decide the NEXT action.
+
+Goal: find {wanted} recipes for "{request}" that take at most {max_minutes} minutes.
+The person's restrictions: {restrictions}
+
+So far ({searches_left} searches left):
+- Queries tried: {tried}
+- Recipes that fit ({n_found}): {found}
+- Dropped: {too_slow} took too long, {no_time} had no cooking time listed,
+  {conflicts} conflicted with restrictions, {unreadable} pages weren't single recipes.
+- Unused queries from the original plan: {planned}
+
+Choose ONE:
+- "search" with a NEW query, if another search is likely to find more recipes that fit.
+  Learn from what was dropped: if many were too slow, ask for quicker dishes
+  ("15 minute ...", "quick ..."); if many conflicted, name the restriction
+  ("gluten-free ...", "vegetarian ..."); if many pages weren't recipes, name ONE
+  specific dish. Never repeat a tried query. End the query with "recipe".
+- "stop" if more searching is unlikely to help.
+Give a one-sentence reason a user would understand."""
+
+
+def agent_decide(ctx: AgentContext) -> AgentDecision:
+    """One LLM call: the agent looks at what happened and picks the next action."""
+    prompt = _AGENT_PROMPT.format(
+        wanted=ctx.wanted,
+        request=ctx.request,
+        max_minutes=ctx.max_minutes,
+        restrictions=", ".join(ctx.restrictions) or "none",
+        searches_left=ctx.searches_left,
+        tried="; ".join(ctx.tried),
+        n_found=len(ctx.found),
+        found="; ".join(ctx.found) or "none",
+        too_slow=ctx.too_slow,
+        no_time=ctx.no_time,
+        conflicts=ctx.conflicts,
+        unreadable=ctx.unreadable,
+        planned="; ".join(ctx.planned) or "none",
+    )
+    return llm.chat_json([{"role": "user", "content": prompt}], AgentDecision)
+
+
+def _next_query(
+    decide_fn: Callable[[AgentContext], AgentDecision] | None,
+    ctx: AgentContext,
+    plan: list[str],
+) -> tuple[str | None, str]:
+    """Ask the agent (or follow the plan). Returns (next query or None, step text).
+    Code guardrails: a missing/repeated query falls back to the plan."""
+    tried = {q.lower() for q in ctx.tried}
+
+    def from_plan(why: str) -> tuple[str | None, str]:
+        while plan:
+            q = plan.pop(0)
+            if q.lower() not in tried:
+                return q, f"{why} Searching the next planned query: '{q}'."
+        return None, f"{why} No planned searches left, so stopping."
+
+    if decide_fn is None:
+        return from_plan("Not enough recipes yet.")
+    try:
+        d = decide_fn(ctx)
+    except Exception:
+        return from_plan("The AI agent couldn't be reached.")
+    reason = d.reason.strip() or "No reason given."
+    if d.action == "stop":
+        return None, f"🤖 Agent decided to stop: {reason}"
+    cleaned = _clean_queries([d.query or ""])
+    if not cleaned or cleaned[0].lower() in tried:
+        return from_plan(f"🤖 Agent wanted to search again ({reason}) but didn't give a new query.")
+    q = cleaned[0]
+    if q in plan:
+        plan.remove(q)
+    return q, f"🤖 Agent: {reason} Searching '{q}'."
+
+
 def run_pipeline(
     request: str,
     max_minutes: int,
@@ -173,9 +283,12 @@ def run_pipeline(
     search_fn: Callable[[str], list[search.SearchHit]] | None = None,
     scrape_fn: Callable[[str], Recipe | None] | None = None,
     queries: list[str] | None = None,
+    decide_fn: Callable[[AgentContext], AgentDecision] | None = None,
 ) -> RecommendResult:
-    """Steps 3-9. Takes everything it needs as arguments so tests can pass fakes
-    instead of hitting the network, the database or the LLM."""
+    """Steps 2b-9. Takes everything it needs as arguments so tests can pass fakes
+    instead of hitting the network, the database or the LLM.
+
+    decide_fn: the agent. None = just follow the query plan in order."""
     search_fn = search_fn or (lambda q: search.web_search(q, max_results=RESULTS_PER_SEARCH))
     scrape_fn = scrape_fn or scrape.scrape_recipe
 
@@ -189,12 +302,19 @@ def run_pipeline(
     disliked: dict[str, list[str]] = {}
     reminders: dict[str, list[str]] = {}
     seen: set[str] = set()
+    steps: list[str] = []
+    plan = list(queries or build_queries(request))
+    tried: list[str] = []
+    query: str | None = plan.pop(0) if plan else None
 
-    for query in (queries or build_queries(request))[:MAX_SEARCHES]:
+    while query and len(tried) < MAX_SEARCHES:
+        tried.append(query)
+        before, fit_before = tally.model_copy(), len(passing)
         try:
             hits = search_fn(query)
         except search.SearchError as e:
             notes.append(f"Web search failed: {e}")
+            steps.append(f"Search '{query}' failed, so stopping.")
             break
         urls = [h.url for h in hits if normalize_url(h.url) not in seen]
         seen.update(normalize_url(u) for u in urls)
@@ -218,8 +338,29 @@ def run_pipeline(
                         disliked[recipe.url] = dl
                     if rm := list(dict.fromkeys(c.message for c in conflicts if c.kind == "choose-option")):
                         reminders[recipe.url] = rm
+        steps.append(_round_summary(query, len(passing) - fit_before, before, tally))
         if len(passing) >= n:
+            steps.append(f"Found {len(passing)} that fit (wanted {n}), so stopping.")
             break  # enough: don't spend another search credit
+        if len(tried) >= MAX_SEARCHES:
+            steps.append(f"Reached the limit of {MAX_SEARCHES} searches, so stopping.")
+            break
+        ctx = AgentContext(
+            request=request,
+            max_minutes=max_minutes,
+            wanted=n,
+            restrictions=[f"{r.type}: {r.value}" for r in profile.restrictions],
+            tried=tried,
+            found=[r.title for r in passing],
+            too_slow=tally.too_slow,
+            no_time=tally.no_time,
+            conflicts=tally.conflicts,
+            unreadable=tally.unreadable,
+            planned=plan,
+            searches_left=MAX_SEARCHES - len(tried),
+        )
+        query, step = _next_query(decide_fn, ctx, plan)
+        steps.append(step)
 
     def score(r: Recipe) -> float:
         return ranking.score_recipe(r, pantry, favorites)
@@ -236,6 +377,7 @@ def run_pipeline(
         adaptable=adaptable[:MAX_ADAPTABLE],
         dislikes={r.url: disliked[r.url] for r in top if r.url in disliked},
         reminders={r.url: reminders[r.url] for r in top if r.url in reminders},
+        agent_steps=steps,
     )
 
 
@@ -256,6 +398,18 @@ def _safe(scrape_fn: Callable[[str], Recipe | None]) -> Callable[[str], Recipe |
         except Exception:
             return None
     return run
+
+
+def _round_summary(query: str, fit: int, before: _Tally, after: _Tally) -> str:
+    """One line describing a search round, e.g. for the "how the agent searched" box."""
+    dropped = {
+        "too slow": after.too_slow - before.too_slow,
+        "no time listed": after.no_time - before.no_time,
+        "conflicted with your profile": after.conflicts - before.conflicts,
+        "not a recipe page": after.unreadable - before.unreadable,
+    }
+    parts = [f"{k}: {v}" for k, v in dropped.items() if v]
+    return f"Searched '{query}': {fit} fit" + (f" ({', '.join(parts)})." if parts else ".")
 
 
 def _shortfall_message(found: int, n: int, max_minutes: int, t: _Tally) -> str:

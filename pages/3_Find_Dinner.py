@@ -14,6 +14,7 @@ st.session_state.setdefault("adaptable", [])  # recipes AI could adapt (shown on
 st.session_state.setdefault("show_adaptable", False)
 st.session_state.setdefault("dislikes", {})  # recipe url -> disliked items it contains
 st.session_state.setdefault("reminders", {})  # recipe url -> e.g. "use the gluten-free option"
+st.session_state.setdefault("agent_steps", [])  # what the search agent did, step by step
 
 with st.form("search"):
     request = st.text_input("What are you in the mood for?", placeholder="fish, pasta, something with chicken...")
@@ -42,6 +43,7 @@ if submitted and request.strip():
             st.session_state["adaptable"] = result.adaptable
             st.session_state["dislikes"] = result.dislikes
             st.session_state["reminders"] = result.reminders
+            st.session_state["agent_steps"] = result.agent_steps
             st.session_state["show_adaptable"] = allow_adapt
             st.session_state["saved_ratings"] = {}
         except Exception as e:  # don't crash the whole page on an API hiccup
@@ -50,6 +52,7 @@ if submitted and request.strip():
             st.session_state["adaptable"] = []
             st.session_state["dislikes"] = {}
             st.session_state["reminders"] = {}
+            st.session_state["agent_steps"] = []
             st.error(f"Something went wrong while searching: {e}")
 
 pantry = db.list_pantry()
@@ -131,6 +134,11 @@ def _adapt_panel(recipe: Recipe, key: str, ask_kosher_style: bool = True) -> Non
 # ------------------------------------------------------------ results
 for note in st.session_state["notes"]:
     st.info(note)
+
+if st.session_state["agent_steps"]:
+    with st.expander("🤖 How the agent searched"):
+        for n, step in enumerate(st.session_state["agent_steps"], 1):
+            st.markdown(f"{n}. {step}")
 
 for i, recipe in enumerate(st.session_state["results"]):
     have, need = ranking.split_by_pantry(recipe, pantry)

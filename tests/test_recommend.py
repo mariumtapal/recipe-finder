@@ -230,3 +230,100 @@ def test_or_choice_recipe_is_shown_with_reminder():
     assert [r.title for r in result.recipes] == ["Aglio e Olio"]
     assert "use the gluten-free option" in result.reminders[page.url][0]
     assert result.dislikes == {}
+
+
+# ---------------------------------------------------------------- the agent loop
+def _agent(*decisions):
+    """A fake agent that returns the given decisions in order and records what it saw."""
+    seen = []
+    queue = list(decisions)
+
+    def decide(ctx):
+        seen.append(ctx)
+        return queue.pop(0)
+
+    return decide, seen
+
+
+def _run_agent(decide_fn, n=5, queries=("plan one recipe", "plan two recipe"), search_fn=None, profile=None):
+    search_fn = search_fn or fake_search(list(PAGES))[0]
+    return recommend.run_pipeline(
+        "dinner", 30, n, profile=profile or UserProfile(), pantry=[], favorites=[],
+        search_fn=search_fn, scrape_fn=scrape_fn, queries=list(queries), decide_fn=decide_fn,
+    )
+
+
+def test_agent_chooses_its_own_next_query():
+    search_fn, calls = fake_search(list(PAGES))
+    decide, _ = _agent(
+        recommend.AgentDecision(action="search", query="15 minute salmon", reason="Most were too slow."),
+        recommend.AgentDecision(action="stop", reason="Unlikely to find more."),
+    )
+    result = _run_agent(decide, search_fn=search_fn)
+    assert calls == ["plan one recipe", "15 minute salmon recipe"]  # the agent's query, not the plan's
+    assert any("Most were too slow" in s for s in result.agent_steps)
+
+
+def test_agent_can_stop_early():
+    search_fn, calls = fake_search(list(PAGES))
+    decide, _ = _agent(recommend.AgentDecision(action="stop", reason="Nothing else fits."))
+    result = _run_agent(decide, search_fn=search_fn)
+    assert calls == ["plan one recipe"]
+    assert any("decided to stop" in s and "Nothing else fits" in s for s in result.agent_steps)
+
+
+def test_agent_sees_what_was_dropped():
+    decide, seen = _agent(recommend.AgentDecision(action="stop", reason="done"))
+    _run_agent(decide, profile=UserProfile(restrictions=[Restriction(type="allergy", value="nuts")]))
+    ctx = seen[0]
+    assert ctx.tried == ["plan one recipe"]
+    assert ctx.too_slow == 1 and ctx.no_time == 1 and ctx.unreadable == 1 and ctx.conflicts == 1
+    assert sorted(ctx.found) == ["Fast Salmon", "Garlic Rice"]
+    assert ctx.restrictions == ["allergy: nuts"] and ctx.planned == ["plan two recipe"]
+
+
+def test_agent_never_exceeds_the_search_limit():
+    search_fn, calls = fake_search(list(PAGES))
+    keep_going = [recommend.AgentDecision(action="search", query=f"idea {i}", reason="more") for i in range(10)]
+    decide, _ = _agent(*keep_going)
+    result = _run_agent(decide, search_fn=search_fn)
+    assert len(calls) == recommend.MAX_SEARCHES
+    assert any("limit" in s for s in result.agent_steps)
+
+
+def test_agent_repeating_a_query_falls_back_to_the_plan():
+    search_fn, calls = fake_search(list(PAGES))
+    decide, _ = _agent(
+        recommend.AgentDecision(action="search", query="plan one recipe", reason="again"),
+        recommend.AgentDecision(action="stop", reason="done"),
+    )
+    _run_agent(decide, search_fn=search_fn)
+    assert calls == ["plan one recipe", "plan two recipe"]
+
+
+def test_agent_failure_falls_back_to_the_plan():
+    search_fn, calls = fake_search(list(PAGES))
+
+    def broken(ctx):
+        raise recommend.llm.LLMError("rate limited")
+
+    result = _run_agent(broken, search_fn=search_fn)
+    assert calls == ["plan one recipe", "plan two recipe"]
+    assert any("couldn't be reached" in s for s in result.agent_steps)
+
+
+def test_agent_not_asked_when_enough_recipes_found():
+    decide, seen = _agent()
+    result = _run_agent(decide, n=2)
+    assert seen == []  # no LLM call wasted
+    assert any("so stopping" in s for s in result.agent_steps)
+
+
+def test_agent_query_cannot_bypass_safety_filters():
+    decide, _ = _agent(
+        recommend.AgentDecision(action="search", query="basil pesto pasta", reason="try pesto"),
+        recommend.AgentDecision(action="stop", reason="done"),
+    )
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="tree nut")])
+    result = _run_agent(decide, profile=profile)
+    assert "Pesto Pasta" not in {r.title for r in result.recipes}

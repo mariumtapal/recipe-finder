@@ -123,3 +123,16 @@ def test_disliked_recipe_is_shown_with_label_and_swap(monkeypatch):
     # check the panel is offered here.)
     assert at.button(key="swapbtn_m0").label == "Show swap options"
     assert not at.exception, at.exception
+
+
+def test_find_dinner_shows_agent_steps(monkeypatch):
+    from core import recommend
+
+    fake = recommend.RecommendResult(agent_steps=["Searched 'x recipe': 1 fit.", "🤖 Agent decided to stop: done"])
+    monkeypatch.setattr(recommend, "recommend_with_notes", lambda *a, **k: fake)
+    at = AppTest.from_file(str(ROOT / "pages" / "3_Find_Dinner.py"), default_timeout=20).run()
+    at.text_input[0].input("x")
+    at.button[0].click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Agent decided to stop" in m.value for m in at.markdown)
