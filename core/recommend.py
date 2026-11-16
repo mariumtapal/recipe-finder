@@ -10,8 +10,8 @@ What runs today:
  2b. AGENT LOOP:     run the first query; then, if there aren't enough recipes yet,
                      agent_decide() shows Gemini what happened (how many fit, how many
                      were too slow / conflicted / unreadable, which queries were tried)
-                     and GEMINI DECIDES the next action: search again with a query it
-                     writes, or stop. Code guardrails: at most MAX_SEARCHES searches,
+                     and GEMINI DECIDES the next action by calling a tool (native tool
+                     calling): search_recipes(query) with a query it writes, or stop(). Code guardrails: at most MAX_SEARCHES searches,
                      no repeated queries, and every recipe still goes through the code
                      filters, so the agent steers the search but never decides safety.
  3. Search:          search.web_search() - blocked sites and duplicate pages removed.
@@ -192,9 +192,37 @@ class AgentContext(BaseModel):
 
 
 class AgentDecision(BaseModel):
+    """The agent's choice, whichever tool it called (used by the loop and tests)."""
     action: Literal["search", "stop"]
     query: str | None = None  # required when action == "search"
     reason: str = ""  # one short sentence, shown to the user
+
+
+# The agent's tools (native tool calling). Each tool's arguments are a Pydantic
+# model; its JSON schema is what the LLM sees. The LLM only CHOOSES a tool: the
+# loop in run_pipeline() runs it, inside the code's guardrails.
+class SearchRecipesArgs(BaseModel):
+    query: str = Field(description='One NEW, specific search query ending in "recipe".')
+    reason: str = Field(description="One sentence a user would understand: why search again.")
+
+
+class StopArgs(BaseModel):
+    reason: str = Field(description="One sentence a user would understand: why stop now.")
+
+
+AGENT_TOOLS = [
+    llm.ToolSpec(
+        "search_recipes",
+        "Run one more web search for recipe pages. Use it when another search is likely "
+        "to find more recipes that fit the time limit and restrictions.",
+        SearchRecipesArgs,
+    ),
+    llm.ToolSpec(
+        "stop",
+        "Stop searching and show what was found. Use it when more searching is unlikely to help.",
+        StopArgs,
+    ),
+]
 
 
 _AGENT_PROMPT = """You are a recipe-search agent. Decide the NEXT action.
@@ -209,18 +237,20 @@ So far ({searches_left} searches left):
   {conflicts} conflicted with restrictions, {unreadable} pages weren't single recipes.
 - Unused queries from the original plan: {planned}
 
-Choose ONE:
-- "search" with a NEW query, if another search is likely to find more recipes that fit.
-  Learn from what was dropped: if many were too slow, ask for quicker dishes
+Call exactly ONE tool:
+- search_recipes with a NEW query, if another search is likely to find more recipes
+  that fit. Learn from what was dropped: if many were too slow, ask for quicker dishes
   ("15 minute ...", "quick ..."); if many conflicted, name the restriction
   ("gluten-free ...", "vegetarian ..."); if many pages weren't recipes, name ONE
   specific dish. Never repeat a tried query. End the query with "recipe".
-- "stop" if more searching is unlikely to help.
-Give a one-sentence reason a user would understand."""
+- stop, if more searching is unlikely to help.
+Either way, give a one-sentence reason a user would understand."""
 
 
 def agent_decide(ctx: AgentContext) -> AgentDecision:
-    """One LLM call: the agent looks at what happened and picks the next action."""
+    """One LLM call with native tool calling: the agent looks at what happened and
+    calls search_recipes or stop. Raises llm.LLMError if no valid tool call comes
+    back; the loop then falls back to the query plan."""
     prompt = _AGENT_PROMPT.format(
         wanted=ctx.wanted,
         request=ctx.request,
@@ -236,7 +266,10 @@ def agent_decide(ctx: AgentContext) -> AgentDecision:
         unreadable=ctx.unreadable,
         planned="; ".join(ctx.planned) or "none",
     )
-    return llm.chat_json([{"role": "user", "content": prompt}], AgentDecision)
+    name, args = llm.chat_tools([{"role": "user", "content": prompt}], AGENT_TOOLS)
+    if name == "search_recipes":
+        return AgentDecision(action="search", query=args.query, reason=args.reason)
+    return AgentDecision(action="stop", reason=args.reason)
 
 
 def _next_query(
