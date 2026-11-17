@@ -15,5 +15,113 @@ Render (needs Quarto, https://quarto.org/docs/get-started/):
   quarto preview presentation/presentation.qmd   # live preview in the browser
   quarto render presentation/presentation.qmd    # writes presentation/presentation.html
 
-Each "## Heading" starts a new slide; "# Heading" starts a section.
+Each "## Heading" starts a new slide. Rename the placeholder titles below.
+
+TIMING PLAN: 20 minutes of presenting, then 5 minutes of questions (separate).
+  Title slide              0.5 min    1 slide
+  Part 1 (before demo)     7 min      7 slides, about 1 min each
+  Live demo                6 min      1 slide
+  Part 2 (after demo)      6 min      6 slides, about 1 min each
+  Closing                  0.5 min    1 slide
+  Total                    20 min     16 slides
+Each slide's speaker notes (press S while presenting) show its time budget.
+Record a backup video of the demo in case the live AI or web search fails.
 -->
+
+<!-- ===================== Part 1: before the demo (7 min) ===================== -->
+
+## Slide 2
+
+::: {.notes}
+Part 1 · about 1 min · running total 1.5 min
+:::
+
+## Slide 3
+
+::: {.notes}
+Part 1 · about 1 min · running total 2.5 min
+:::
+
+## Slide 4
+
+::: {.notes}
+Part 1 · about 1 min · running total 3.5 min
+:::
+
+## Slide 5
+
+::: {.notes}
+Part 1 · about 1 min · running total 4.5 min
+:::
+
+## Slide 6
+
+::: {.notes}
+Part 1 · about 1 min · running total 5.5 min
+:::
+
+## Slide 7
+
+::: {.notes}
+Part 1 · about 1 min · running total 6.5 min
+:::
+
+## Slide 8
+
+::: {.notes}
+Part 1 · about 1 min · running total 7.5 min
+:::
+
+<!-- ============================ Live demo (6 min) ============================ -->
+
+## Demo
+
+::: {.notes}
+Live demo · 6 min · running total 13.5 min. Backup: switch to the recorded video if anything fails.
+:::
+
+<!-- ===================== Part 2: after the demo (6 min) ====================== -->
+
+## Slide 10
+
+::: {.notes}
+Part 2 · about 1 min · running total 14.5 min
+:::
+
+## Slide 11
+
+::: {.notes}
+Part 2 · about 1 min · running total 15.5 min
+:::
+
+## Slide 12
+
+::: {.notes}
+Part 2 · about 1 min · running total 16.5 min
+:::
+
+## Slide 13
+
+::: {.notes}
+Part 2 · about 1 min · running total 17.5 min
+:::
+
+## Slide 14
+
+::: {.notes}
+Part 2 · about 1 min · running total 18.5 min
+:::
+
+## Slide 15
+
+::: {.notes}
+Part 2 · about 1 min · running total 19.5 min
+:::
+
+<!-- ============================ Closing (0.5 min) ============================ -->
+
+## Questions?
+
+::: {.notes}
+Closing · 0.5 min · running total 20 min. Then 5 minutes of questions.
+:::
