@@ -30,51 +30,64 @@ Record a backup video of the demo in case the live AI or web search fails.
 
 <!-- ===================== Part 1: before the demo (7 min) ===================== -->
 
-## Slide 2
+## 1. What is the app about?
 
 ::: {.notes}
 Part 1 · about 1 min · running total 1.5 min
 :::
 
-## Slide 3
+## 2. Tools we used to make the app
+
+- Claude Code
+- VS Code
+- Free APIs
+- Git/GitHub
 
 ::: {.notes}
 Part 1 · about 1 min · running total 2.5 min
 :::
 
-## Slide 4
+## 3. Why we need an agent? Not a standalone LLM (lecture 17)
 
 ::: {.notes}
 Part 1 · about 1 min · running total 3.5 min
 :::
 
-## Slide 5
+## 4. Lecture 18 (prompt engineering)
 
 ::: {.notes}
 Part 1 · about 1 min · running total 4.5 min
 :::
 
-## Slide 6
+## 5. Structured Output (Lecture 19)
 
 ::: {.notes}
 Part 1 · about 1 min · running total 5.5 min
 :::
 
-## Slide 7
+## 6. Tools and tool calls (Lecture 19)
 
 ::: {.notes}
 Part 1 · about 1 min · running total 6.5 min
 :::
 
-## Slide 8
+## 7. Decorators (Lecture 21)
+
+e.g. gluten allergy
 
 ::: {.notes}
 Part 1 · about 1 min · running total 7.5 min
 :::
 
+## 8. Human in the loop (Lecture 22)
+
+::: {.notes}
+Part 2 · about 1 min · running total 15.5 min
+:::
+
 <!-- ============================ Live demo (6 min) ============================ -->
 
-## Demo
+## 9. Demo
 
 ::: {.notes}
 Live demo · 6 min · running total 13.5 min. Backup: switch to the recorded video if anything fails.
@@ -82,37 +95,16 @@ Live demo · 6 min · running total 13.5 min. Backup: switch to the recorded vid
 
 <!-- ===================== Part 2: after the demo (6 min) ====================== -->
 
-## Slide 10
+## 10. Process of fixing it
 
 ::: {.notes}
 Part 2 · about 1 min · running total 14.5 min
 :::
 
-## Slide 11
+## 11. Next steps
 
-::: {.notes}
-Part 2 · about 1 min · running total 15.5 min
-:::
-
-## Slide 12
-
-::: {.notes}
-Part 2 · about 1 min · running total 16.5 min
-:::
-
-## Slide 13
-
-::: {.notes}
-Part 2 · about 1 min · running total 17.5 min
-:::
-
-## Slide 14
-
-::: {.notes}
-Part 2 · about 1 min · running total 18.5 min
-:::
-
-## Slide 15
+- MCPs (Lecture 20)
+- Hosting?
 
 ::: {.notes}
 Part 2 · about 1 min · running total 19.5 min
@@ -120,7 +112,7 @@ Part 2 · about 1 min · running total 19.5 min
 
 <!-- ============================ Closing (0.5 min) ============================ -->
 
-## Questions?
+## 12. Questions?
 
 ::: {.notes}
 Closing · 0.5 min · running total 20 min. Then 5 minutes of questions.
