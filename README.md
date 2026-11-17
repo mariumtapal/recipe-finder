@@ -16,11 +16,21 @@ You need about 10 minutes the first time. Steps are the same on Mac and Windows 
   > **Mac users:** many Macs come with Apple's Python **3.9**, which is too old (every page would
   > crash). After installing a newer Python, use its exact name in step 3, e.g. `python3.12 -m venv .venv`
   > instead of `python3 -m venv .venv`. Check with `python3.12 --version`.
-- **Git**, to download the code: https://git-scm.com/downloads. (Or use GitHub's green
-  **Code → Download ZIP** button and unzip it instead of step 2.)
-- **Access to the repository** on GitHub. If it's private, ask the owner to add you as a collaborator.
+- **The code**, either as a **ZIP file** (no Git needed) or with **Git** (https://git-scm.com/downloads).
+  See step 2. If you use Git and the repository is private, ask the owner to add you as a collaborator.
 
-### 2. Download the code
+### 2. Get the code
+
+**Option A: from a ZIP file (no Git needed)**
+1. Unzip it (Mac: double-click it. Windows: right-click → **Extract All**). You can also get the ZIP from
+   GitHub's green **Code → Download ZIP** button.
+2. You'll get a folder, maybe called `recipe-finder-main`. Put it somewhere easy, like your Documents folder.
+   Make sure `app.py` is directly inside it (not inside a second folder).
+3. Open a terminal **in that folder**:
+   - **Mac:** open the Terminal app, type `cd ` (with a space), drag the folder onto the window, press Enter.
+   - **Windows:** open the folder in File Explorer, click the address bar, type `cmd`, press Enter.
+
+**Option B: with Git**
 ```bash
 git clone https://github.com/mariumtapal/recipe-finder.git
 cd recipe-finder
@@ -46,24 +56,59 @@ pip install -r requirements.txt
 Your prompt should now start with `(.venv)`. **Every time** you open a new terminal to run the app,
 go to the project folder and run the `activate` line again first.
 
-### 4. Create your settings file
+### 4. Create your settings file (`.env`)
 ```bash
 cp .env.example .env        # Windows: copy .env.example .env
 ```
-Open `.env` in any text editor. As it comes, it uses built-in **sample recipes** and needs no keys,
-so you can try the app right away. For real recipes from the web, get free keys and fill them in:
+> Files starting with a dot are hidden. On a Mac press **Cmd+Shift+.** in Finder to show them; on Windows,
+> use the command above (or View → Show → Hidden items). Open `.env` in any plain text editor
+> (TextEdit in plain-text mode, Notepad, VS Code). Don't use Word.
 
-| Setting in `.env` | What it is | Where to get a free key |
+As it comes, the app uses built-in **sample recipes** and needs no keys, so you can try it right away.
+For real recipes from the web, fill in the settings below, then change `USE_FAKE_RECOMMEND=1` to
+`USE_FAKE_RECOMMEND=0`.
+
+**Web search (needed for real recipes)**
+```
+TAVILY_API_KEY=your-key-here
+```
+Free key at https://tavily.com.
+
+**Your AI (the "main" LLM)**: it writes search ideas, runs the search agent and suggests recipe swaps.
+Any provider with an OpenAI-compatible API works. Each AI needs three lines:
+```
+LLM_API_KEY=your-key-here
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+LLM_MODEL=gemini-3-flash-preview
+```
+
+**A backup AI (fallback, optional but recommended)**: if the main AI errors or is busy (free tiers often
+return `503` or rate-limit errors), the app tries this one automatically. It uses the **same three
+settings with a `FALLBACK_` prefix**, and you can use a different provider:
+```
+FALLBACK_LLM_API_KEY=your-key-here
+FALLBACK_LLM_BASE_URL=https://api.groq.com/openai/v1
+FALLBACK_LLM_MODEL=openai/gpt-oss-120b
+```
+The names must match exactly. A key saved under another name (say `NVIDIA_API_KEY`) is ignored, and
+the fallback then silently never runs.
+
+**Using a different AI:** replace the key, base URL and model on the matching lines. Common choices:
+
+| Provider | `..._BASE_URL` | Get a key / find model names |
 | --- | --- | --- |
-| `TAVILY_API_KEY` | Web search (needed for real recipes) | https://tavily.com |
-| `LLM_API_KEY` | Main AI (Gemini): search ideas, the search agent, recipe swaps | https://aistudio.google.com |
-| `FALLBACK_LLM_API_KEY` | Backup AI (Groq), used automatically when Gemini is busy | https://console.groq.com |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | https://aistudio.google.com |
+| Groq | `https://api.groq.com/openai/v1` | https://console.groq.com |
+| OpenRouter | `https://openrouter.ai/api/v1` | https://openrouter.ai |
+| OpenAI | `https://api.openai.com/v1` | https://platform.openai.com |
+| NVIDIA | `https://integrate.api.nvidia.com/v1` | https://build.nvidia.com |
 
-Then change `USE_FAKE_RECOMMEND=1` to `USE_FAKE_RECOMMEND=0`.
+Model names and free-tier limits change often, so copy the current name from the provider's model list
+rather than from here. A wrong model name makes every AI call fail.
 
-Paste each key right after the `=` with no spaces or quotes, and save the file. **Never share or
-commit `.env`**: it holds your private keys (git already ignores it). Free-tier limits and model names
-change; `.env.example` links to each provider's current model list.
+Rules for the file: no spaces around `=`, no quotes, one setting per line. Leave the fallback lines empty
+(or delete them) if you only have one AI. Save the file. **Never share or commit `.env`**: it holds your
+private keys (git already ignores it).
 
 ### 5. Start the app
 ```bash
@@ -76,11 +121,13 @@ To stop the app, click in the terminal and press **Ctrl+C**.
 
 ### Next time
 ```bash
-cd recipe-finder
+cd recipe-finder            # or wherever you unzipped it
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 streamlit run app.py
 ```
-If you pulled new code (`git pull`), run `pip install -r requirements.txt` again in case libraries changed.
+If you got new code (`git pull`, or a new ZIP), run `pip install -r requirements.txt` again in case libraries changed.
+With a new ZIP, copy your old `.env` (and `recipe_agent.db`, which holds your profile, favorites and
+shopping list) into the new folder.
 
 ### If something goes wrong
 | What you see | What to do |
@@ -89,7 +136,7 @@ If you pulled new code (`git pull`), run `pip install -r requirements.txt` again
 | "Nibble Nook needs Python 3.10 or newer" | Your environment was made with an old Python. Delete the `.venv` folder and redo step 3 with a newer Python (see step 1) |
 | The app opens at `localhost:8502` | Another copy is already running on 8501. Stop the old one with Ctrl+C, or just use 8502 |
 | It looks dark instead of pastel | In the app, click **⋮** (top right) → **Settings** and choose Light or the custom theme |
-| "The AI couldn't …" or errors mentioning `503` | Gemini is busy. Add a Groq key as `FALLBACK_LLM_API_KEY` (step 4) and restart the app |
+| "The AI couldn't …" or errors mentioning `503` | Gemini is busy. Add a backup AI with the `FALLBACK_LLM_...` settings (step 4) and restart the app |
 | Only sample recipes show up | Set `USE_FAKE_RECOMMEND=0` in `.env` and restart the app |
 | Changed `.env` but nothing changed | Settings are read when the app starts: stop it (Ctrl+C) and run `streamlit run app.py` again |
 
