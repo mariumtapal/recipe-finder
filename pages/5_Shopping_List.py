@@ -3,10 +3,10 @@ import streamlit as st
 from core import db
 from core.shopping import group_by_category, merge_shopping_items
 
-st.set_page_config(page_title="Shopping list", page_icon="🛒")
+import ui
+
 db.init_db()
-st.title("🛒 Shopping list")
-st.caption("Duplicates are merged, units added up, and anything already in your pantry is left off.")
+ui.page_header("🛒", "Shopping list", "Merged, in your recipes' units, minus what's in your pantry. Tick items off as you shop.", "sky")
 
 # Stored rows are one per recipe line; the page shows them merged and grouped.
 lines = merge_shopping_items(db.list_shopping_items(), db.list_pantry())

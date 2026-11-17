@@ -3,10 +3,10 @@ import streamlit as st
 from core import db
 from core.categorize import CATEGORIES, auto_category
 
-st.set_page_config(page_title="Favorites", page_icon="⭐")
+import ui
+
 db.init_db()
-st.title("⭐ Favorites")
-st.caption("Every recipe you've rated.")
+ui.page_header("⭐", "Favorites", "Every recipe you've rated.", "butter")
 
 favorites = db.list_rated_recipes()
 if not favorites:

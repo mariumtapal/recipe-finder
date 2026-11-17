@@ -10,8 +10,8 @@ What runs today:
  2b. AGENT LOOP:     run the first query; then, if there aren't enough recipes yet,
                      agent_decide() shows Gemini what happened (how many fit, how many
                      were too slow / conflicted / unreadable, which queries were tried)
-                     and GEMINI DECIDES the next action: search again with a query it
-                     writes, or stop. Code guardrails: at most MAX_SEARCHES searches,
+                     and GEMINI DECIDES the next action by calling a tool (native tool
+                     calling): search_recipes(query) with a query it writes, or stop(). Code guardrails: at most MAX_SEARCHES searches,
                      no repeated queries, and every recipe still goes through the code
                      filters, so the agent steers the search but never decides safety.
  3. Search:          search.web_search() - blocked sites and duplicate pages removed.
@@ -123,11 +123,18 @@ Dislikes: {dislikes}
 Recipes they rated highly: {favorites}
 
 Write {k} different search queries, best first. Rules:
-- Each names ONE specific dish that fits the request, e.g. "honey garlic chicken thighs recipe".
+- THE REQUEST COMES FIRST. Every query must be a dish that clearly answers the request.
+  If the request is a holiday, occasion or cuisine (e.g. "Hanukkah", "Thanksgiving",
+  "Thai"), choose dishes traditionally made for it (e.g. Hanukkah: latkes, brisket,
+  sufganiyot), and keep the occasion's name in the query when it helps the search.
+- Use likes and favorites only to choose AMONG dishes that fit the request; never
+  replace the request with a liked food. At most one query may feature a liked
+  ingredient, and only if that dish still fits the request.
+- Each names ONE specific dish, e.g. "honey garlic chicken thighs recipe".
 - Make the dishes DIFFERENT KINDS from each other (e.g. for "chocolate": brownies, then
   pancakes, then pudding), never two variations of the same dish.
 - Each ends with the word "recipe".
-- Lean toward dishes doable in the time limit and similar to their likes and favorites.
+- Lean toward dishes doable in the time limit.
 - Respect allergies, diets and dislikes (e.g. add "vegetarian" or "nut-free" when relevant).
 - Never write list-style queries ("best", "ideas", "roundup", "easy recipes for").
 - Keep each under 10 words."""
@@ -194,9 +201,37 @@ class AgentContext(BaseModel):
 
 
 class AgentDecision(BaseModel):
+    """The agent's choice, whichever tool it called (used by the loop and tests)."""
     action: Literal["search", "stop"]
     query: str | None = None  # required when action == "search"
     reason: str = ""  # one short sentence, shown to the user
+
+
+# The agent's tools (native tool calling). Each tool's arguments are a Pydantic
+# model; its JSON schema is what the LLM sees. The LLM only CHOOSES a tool: the
+# loop in run_pipeline() runs it, inside the code's guardrails.
+class SearchRecipesArgs(BaseModel):
+    query: str = Field(description='One NEW, specific search query ending in "recipe".')
+    reason: str = Field(description="One sentence a user would understand: why search again.")
+
+
+class StopArgs(BaseModel):
+    reason: str = Field(description="One sentence a user would understand: why stop now.")
+
+
+AGENT_TOOLS = [
+    llm.ToolSpec(
+        "search_recipes",
+        "Run one more web search for recipe pages. Use it when another search is likely "
+        "to find more recipes that fit the time limit and restrictions.",
+        SearchRecipesArgs,
+    ),
+    llm.ToolSpec(
+        "stop",
+        "Stop searching and show what was found. Use it when more searching is unlikely to help.",
+        StopArgs,
+    ),
+]
 
 
 _AGENT_PROMPT = """You are a recipe-search agent. Decide the NEXT action.
@@ -211,19 +246,21 @@ So far ({searches_left} searches left):
   {conflicts} conflicted with restrictions, {unreadable} pages weren't single recipes.
 - Unused queries from the original plan: {planned}
 
-Choose ONE:
-- "search" with a NEW query, if another search is likely to find more recipes that fit.
-  Learn from what was dropped: if many were too slow, ask for quicker dishes
+Call exactly ONE tool:
+- search_recipes with a NEW query, if another search is likely to find more recipes
+  that fit. Learn from what was dropped: if many were too slow, ask for quicker dishes
   ("15 minute ...", "quick ..."); if many conflicted, name the restriction
   ("gluten-free ...", "vegetarian ..."); if many pages weren't recipes, name ONE
   specific dish. If the recipes found so far are all the same kind of dish (e.g. several
   mug cakes), search for a clearly DIFFERENT kind. Never repeat a tried query. End the query with "recipe".
-- "stop" if more searching is unlikely to help.
-Give a one-sentence reason a user would understand."""
+- stop, if more searching is unlikely to help.
+Either way, give a one-sentence reason a user would understand."""
 
 
 def agent_decide(ctx: AgentContext) -> AgentDecision:
-    """One LLM call: the agent looks at what happened and picks the next action."""
+    """One LLM call with native tool calling: the agent looks at what happened and
+    calls search_recipes or stop. Raises llm.LLMError if no valid tool call comes
+    back; the loop then falls back to the query plan."""
     prompt = _AGENT_PROMPT.format(
         wanted=ctx.wanted,
         request=ctx.request,
@@ -239,7 +276,10 @@ def agent_decide(ctx: AgentContext) -> AgentDecision:
         unreadable=ctx.unreadable,
         planned="; ".join(ctx.planned) or "none",
     )
-    return llm.chat_json([{"role": "user", "content": prompt}], AgentDecision)
+    name, args = llm.chat_tools([{"role": "user", "content": prompt}], AGENT_TOOLS)
+    if name == "search_recipes":
+        return AgentDecision(action="search", query=args.query, reason=args.reason)
+    return AgentDecision(action="stop", reason=args.reason)
 
 
 def _next_query(

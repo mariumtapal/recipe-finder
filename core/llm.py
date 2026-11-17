@@ -7,6 +7,7 @@ limit, outage), the optional FALLBACK_LLM_* provider is tried automatically.
 import json
 import os
 import re
+from dataclasses import dataclass
 from typing import TypeVar
 
 from openai import OpenAI
@@ -17,6 +18,25 @@ T = TypeVar("T", bound=BaseModel)
 
 class LLMError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """A tool the LLM may call: its name, when to use it, and a Pydantic model
+    for its arguments (the model's JSON schema becomes the tool's parameters)."""
+    name: str
+    description: str
+    args: type[BaseModel]
+
+    def schema(self) -> dict:
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self.args.model_json_schema(),
+            },
+        }
 
 
 def _providers() -> list[dict]:
@@ -35,6 +55,16 @@ def _providers() -> list[dict]:
     return found
 
 
+# Ask servers for gzip, never Brotli: some Python installs (e.g. Anaconda's
+# brotli 1.0.9) crash decoding Brotli replies with "process() takes no keyword
+# arguments". Groq compresses with Brotli by default; Gemini doesn't.
+_HEADERS = {"Accept-Encoding": "gzip, deflate"}
+
+
+def _client(p: dict) -> OpenAI:
+    return OpenAI(api_key=p["api_key"], base_url=p["base_url"], default_headers=_HEADERS)
+
+
 def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
     """Send chat messages, return the reply text. Falls back across providers."""
     providers = _providers()
@@ -43,7 +73,7 @@ def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
     errors = []
     for p in providers:
         try:
-            client = OpenAI(api_key=p["api_key"], base_url=p["base_url"])
+            client = _client(p)
             resp = client.chat.completions.create(
                 model=p["model"], messages=messages, temperature=temperature
             )
@@ -51,6 +81,44 @@ def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
         except Exception as e:  # rate limit, network, wrong model name... try the next one
             errors.append(f"{p['name']}: {e}")
     raise LLMError("All LLM providers failed:\n" + "\n".join(errors))
+
+
+def chat_tools(
+    messages: list[dict], tools: list[ToolSpec], *, temperature: float = 0.0
+) -> tuple[str, BaseModel]:
+    """Native tool calling: the model MUST call exactly one of `tools`.
+
+    Returns (tool name, validated arguments). `tool_choice="required"` because
+    with "auto" Gemini sometimes answers in prose instead of calling a tool.
+    Falls back across providers like chat(); raises LLMError if none gives a
+    valid tool call. The caller decides whether to run the tool.
+    """
+    providers = _providers()
+    if not providers:
+        raise LLMError("No LLM configured. Set LLM_API_KEY, LLM_BASE_URL and LLM_MODEL in .env")
+    by_name = {t.name: t for t in tools}
+    errors = []
+    for p in providers:
+        try:
+            client = _client(p)
+            resp = client.chat.completions.create(
+                model=p["model"],
+                messages=messages,
+                tools=[t.schema() for t in tools],
+                tool_choice="required",
+                temperature=temperature,
+            )
+            calls = resp.choices[0].message.tool_calls or []
+            if not calls:
+                raise LLMError("the model answered without calling a tool")
+            call = calls[0]
+            spec = by_name.get(call.function.name)
+            if spec is None:
+                raise LLMError(f"the model called an unknown tool '{call.function.name}'")
+            return spec.name, spec.args.model_validate_json(call.function.arguments or "{}")
+        except Exception as e:  # rate limit, no/unknown tool call, bad arguments... try the next one
+            errors.append(f"{p['name']}: {e}")
+    raise LLMError("No valid tool call from any LLM provider:\n" + "\n".join(errors))
 
 
 def extract_json(text: str) -> str:

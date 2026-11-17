@@ -2,10 +2,10 @@ import streamlit as st
 
 from core import db
 
-st.set_page_config(page_title="Pantry", page_icon="🥫")
+import ui
+
 db.init_db()
-st.title("🥫 Pantry")
-st.caption("What you have on hand. Recipes that use these score higher, and they're left off your shopping list.")
+ui.page_header("🥫", "Your pantry", "What you have on hand. Recipes that use these rank higher, and they stay off your shopping list.", "mint")
 
 for item in db.list_pantry():
     c1, c2 = st.columns([4, 1])

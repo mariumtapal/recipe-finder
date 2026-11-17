@@ -1,11 +1,11 @@
 import streamlit as st
 
+import ui
 from core import adapt, db, ranking, recommend
 from core.models import Ingredient, Recipe
 
-st.set_page_config(page_title="Find dinner", page_icon="🍳")
 db.init_db()
-st.title("🍳 Find dinner")
+ui.page_header("🍳", "Find dinner", "Tell me what you are craving and how much time you have.", "peach")
 
 st.session_state.setdefault("results", [])
 st.session_state.setdefault("notes", [])  # pipeline messages, e.g. why fewer than 5

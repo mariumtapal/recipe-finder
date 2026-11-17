@@ -327,3 +327,43 @@ def test_agent_query_cannot_bypass_safety_filters():
     profile = UserProfile(restrictions=[Restriction(type="allergy", value="tree nut")])
     result = _run_agent(decide, profile=profile)
     assert "Pesto Pasta" not in {r.title for r in result.recipes}
+
+
+# ---------------------------------------------------------------- agent_decide uses native tool calls
+def _ctx():
+    return recommend.AgentContext(
+        request="salmon", max_minutes=20, wanted=5, restrictions=["allergy: nuts"], tried=["salmon recipe"],
+        found=["Fast Salmon"], too_slow=6, no_time=0, conflicts=1, unreadable=2, planned=[], searches_left=2,
+    )
+
+
+def test_agent_decide_maps_search_tool_call(monkeypatch):
+    sent = {}
+
+    def fake_chat_tools(messages, tools, **kw):
+        sent["prompt"], sent["tools"] = messages[0]["content"], [t.name for t in tools]
+        return "search_recipes", recommend.SearchRecipesArgs(query="15 minute salmon recipe", reason="Most were too slow.")
+
+    monkeypatch.setattr(recommend.llm, "chat_tools", fake_chat_tools)
+    d = recommend.agent_decide(_ctx())
+    assert d == recommend.AgentDecision(action="search", query="15 minute salmon recipe", reason="Most were too slow.")
+    assert sent["tools"] == ["search_recipes", "stop"]
+    for words in ("6 took too long", "allergy: nuts", "salmon recipe", "Fast Salmon"):
+        assert words in sent["prompt"]
+
+
+def test_agent_decide_maps_stop_tool_call(monkeypatch):
+    monkeypatch.setattr(recommend.llm, "chat_tools",
+                        lambda m, t, **kw: ("stop", recommend.StopArgs(reason="Nothing quicker exists.")))
+    assert recommend.agent_decide(_ctx()) == recommend.AgentDecision(action="stop", reason="Nothing quicker exists.")
+
+
+def test_agent_tool_failure_falls_back_to_plan(monkeypatch):
+    def broken(*a, **kw):
+        raise recommend.llm.LLMError("No valid tool call")
+
+    monkeypatch.setattr(recommend.llm, "chat_tools", broken)
+    search_fn, calls = fake_search(list(PAGES))
+    result = _run_agent(recommend.agent_decide, search_fn=search_fn)
+    assert calls == ["plan one recipe", "plan two recipe"]
+    assert any("couldn't be reached" in s for s in result.agent_steps)

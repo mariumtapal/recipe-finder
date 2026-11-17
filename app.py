@@ -1,30 +1,39 @@
-"""Home page. Run the app with:  streamlit run app.py"""
-import os
+"""Nibble Nook: the app's entry point and menu. Run with:  streamlit run app.py
+
+st.navigation lets us name the menu items ourselves; without it Streamlit
+labels this file "app". The home page itself lives in home.py.
+"""
+import sys
+from pathlib import Path
 
 import streamlit as st
 
-from core import db, llm
+import ui
 
-st.set_page_config(page_title="Dinner Agent", page_icon="🍽️")
-db.init_db()
+APP_NAME = "Nibble Nook"
 
-st.title("🍽️ Dinner Agent")
-st.write(
-    "Tell it what you're in the mood for and how long you have. It finds recipe ideas "
-    "that fit your tastes, restrictions and pantry, remembers what you loved, and "
-    "builds your shopping list."
+st.set_page_config(page_title=APP_NAME, page_icon="🧺")
+
+# The code uses Python 3.10+ syntax (e.g. `str | None`); on older Python every page
+# would crash with a confusing TypeError, so say what's wrong instead.
+if sys.version_info < (3, 10):
+    st.error(
+        f"Nibble Nook needs Python 3.10 or newer, but this is Python {sys.version.split()[0]}. "
+        "Delete the .venv folder and create it again with a newer Python (see the README, step 1)."
+    )
+    st.stop()
+
+ui.apply_style()
+st.logo(str(Path(__file__).parent / "assets" / "logo.svg"), size="large")
+
+nav = st.navigation(
+    [
+        st.Page("home.py", title="Home", icon="🏠", default=True),
+        st.Page("pages/1_Profile.py", title="Profile", icon="👤"),
+        st.Page("pages/2_Pantry.py", title="Pantry", icon="🥫"),
+        st.Page("pages/3_Find_Dinner.py", title="Find Dinner", icon="🍳"),
+        st.Page("pages/4_Favorites.py", title="Favorites", icon="⭐"),
+        st.Page("pages/5_Shopping_List.py", title="Shopping List", icon="🛒"),
+    ]
 )
-
-st.subheader("Get started")
-st.markdown(
-    "1. **Profile**: add allergies, diets, likes and dislikes\n"
-    "2. **Pantry**: list what you have on hand\n"
-    "3. **Find Dinner**: ask for ideas\n"
-    "4. **Favorites** and **Shopping List** fill in as you rate and plan"
-)
-
-st.subheader("Status")
-if os.getenv("USE_FAKE_RECOMMEND", "0") == "1":
-    st.info("Using **sample recipes** (USE_FAKE_RECOMMEND=1). Turn it off in `.env` once the real pipeline is built.")
-st.write("LLM configured:", "✅" if llm._providers() else "❌ (set LLM_API_KEY in .env)")
-st.write("Web search configured:", "✅" if os.getenv("TAVILY_API_KEY") else "❌ (set TAVILY_API_KEY in .env)")
+nav.run()

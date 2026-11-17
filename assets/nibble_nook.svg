@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 230" role="img" aria-label="A smiling cooking pot with steam, a carrot, a tomato and a leaf">
+  <!-- soft background blob -->
+  <ellipse cx="180" cy="128" rx="160" ry="92" fill="#FDE8EF"/>
+  <ellipse cx="180" cy="208" rx="112" ry="12" fill="#F3D6E1"/>
+
+  <!-- steam swirls -->
+  <path d="M150 62 C140 48 160 40 150 26" fill="none" stroke="#C9B8E8" stroke-width="7" stroke-linecap="round"/>
+  <path d="M180 56 C170 40 192 32 180 16" fill="none" stroke="#B8E0D2" stroke-width="7" stroke-linecap="round"/>
+  <path d="M210 62 C200 48 220 40 210 26" fill="none" stroke="#C9B8E8" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- pot handles -->
+  <rect x="84" y="112" width="34" height="16" rx="8" fill="#9FC9E8"/>
+  <rect x="242" y="112" width="34" height="16" rx="8" fill="#9FC9E8"/>
+
+  <!-- pot body -->
+  <path d="M104 96 H256 V170 Q256 204 222 204 H138 Q104 204 104 170 Z" fill="#BFE0F5"/>
+  <rect x="96" y="84" width="168" height="22" rx="11" fill="#9FC9E8"/>
+
+  <!-- cute face -->
+  <circle cx="156" cy="146" r="7" fill="#4A3F4B"/>
+  <circle cx="204" cy="146" r="7" fill="#4A3F4B"/>
+  <circle cx="158.5" cy="143.5" r="2.2" fill="#FFFFFF"/>
+  <circle cx="206.5" cy="143.5" r="2.2" fill="#FFFFFF"/>
+  <path d="M168 160 Q180 172 192 160" fill="none" stroke="#4A3F4B" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="138" cy="164" rx="11" ry="7" fill="#F7B6C8"/>
+  <ellipse cx="222" cy="164" rx="11" ry="7" fill="#F7B6C8"/>
+
+  <!-- carrot peeking out -->
+  <path d="M120 86 L140 40 Q146 32 150 42 L136 88 Z" fill="#FFC79A"/>
+  <path d="M142 38 C134 26 140 18 146 28 C150 16 158 20 152 32" fill="#A8D8B9"/>
+
+  <!-- tomato peeking out -->
+  <circle cx="232" cy="72" r="18" fill="#FFADAD"/>
+  <path d="M224 56 L232 62 L240 56 L236 64 L232 60 L228 64 Z" fill="#A8D8B9"/>
+
+  <!-- leaf -->
+  <path d="M196 84 C196 64 214 56 222 54 C220 66 214 82 196 84 Z" fill="#B8E0D2"/>
+
+  <!-- sparkles -->
+  <path d="M60 70 L64 80 L74 84 L64 88 L60 98 L56 88 L46 84 L56 80 Z" fill="#FFE29A"/>
+  <path d="M300 60 L303 67 L310 70 L303 73 L300 80 L297 73 L290 70 L297 67 Z" fill="#FFE29A"/>
+  <path d="M296 150 L298 155 L303 157 L298 159 L296 164 L294 159 L289 157 L294 155 Z" fill="#C9B8E8"/>
+  <!-- little hearts -->
+  <path d="M70 150 C70 144 78 144 78 150 C78 144 86 144 86 150 C86 157 78 161 78 164 C78 161 70 157 70 150 Z" fill="#F7B6C8"/>
+  <path d="M276 104 C276 100 281 100 281 104 C281 100 286 100 286 104 C286 108 281 111 281 113 C281 111 276 108 276 104 Z" fill="#F7B6C8"/>
+</svg>
