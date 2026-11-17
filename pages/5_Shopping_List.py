@@ -2,8 +2,10 @@ import streamlit as st
 
 from core import db
 
+import ui
+
 db.init_db()
-st.title("🛒 Shopping list")
+ui.page_header("🛒", "Shopping list", "Everything you still need. Tick items off as you shop.", "sky")
 
 # TODO(lane B): merge duplicates, convert units, subtract pantry quantities,
 # group by category (see core/shopping.py)

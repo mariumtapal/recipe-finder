@@ -3,11 +3,17 @@
 st.navigation lets us name the menu items ourselves; without it Streamlit
 labels this file "app". The home page itself lives in home.py.
 """
+from pathlib import Path
+
 import streamlit as st
+
+import ui
 
 APP_NAME = "Nibble Nook"
 
 st.set_page_config(page_title=APP_NAME, page_icon="🧺")
+ui.apply_style()
+st.logo(str(Path(__file__).parent / "assets" / "logo.svg"), size="large")
 
 nav = st.navigation(
     [

@@ -2,9 +2,10 @@ import streamlit as st
 
 from core import db
 
+import ui
+
 db.init_db()
-st.title("⭐ Favorites")
-st.caption("Recipes you rated 4 or 5 stars.")
+ui.page_header("⭐", "Favorites", "Recipes you rated 4 or 5 stars.", "butter")
 
 favorites = db.list_favorites()
 if not favorites:
