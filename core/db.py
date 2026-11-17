@@ -81,6 +81,7 @@ class RatingDB(SQLModel, table=True):
 class RecipeCategoryDB(SQLModel, table=True):
     """Only the categories the USER chose. Everything else is auto-guessed on the fly
     (core/categorize.py), so improving the rules improves old recipes too."""
+    __table_args__ = _REDEFINE_OK
     recipe_id: int = Field(foreign_key="recipedb.id", primary_key=True)
     category: str
 
