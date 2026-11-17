@@ -1,0 +1,19 @@
+---
+title: "Nibble Nook"
+subtitle: "An AI agent that finds dinner recipes you can actually eat"
+author: "Aviva Fuller and Marium Tapal"
+date: today
+format:
+  revealjs:
+    slide-number: true
+    preview-links: auto
+    incremental: false
+---
+
+<!--
+Render (needs Quarto, https://quarto.org/docs/get-started/):
+  quarto preview presentation/presentation.qmd   # live preview in the browser
+  quarto render presentation/presentation.qmd    # writes presentation/presentation.html
+
+Each "## Heading" starts a new slide; "# Heading" starts a section.
+-->
