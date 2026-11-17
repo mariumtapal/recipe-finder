@@ -123,9 +123,16 @@ Dislikes: {dislikes}
 Recipes they rated highly: {favorites}
 
 Write {k} different search queries, best first. Rules:
-- Each names ONE specific dish that fits the request, e.g. "honey garlic chicken thighs recipe".
+- THE REQUEST COMES FIRST. Every query must be a dish that clearly answers the request.
+  If the request is a holiday, occasion or cuisine (e.g. "Hanukkah", "Thanksgiving",
+  "Thai"), choose dishes traditionally made for it (e.g. Hanukkah: latkes, brisket,
+  sufganiyot), and keep the occasion's name in the query when it helps the search.
+- Use likes and favorites only to choose AMONG dishes that fit the request; never
+  replace the request with a liked food. At most one query may feature a liked
+  ingredient, and only if that dish still fits the request.
+- Each names ONE specific dish, e.g. "honey garlic chicken thighs recipe".
 - Each ends with the word "recipe".
-- Lean toward dishes doable in the time limit and similar to their likes and favorites.
+- Lean toward dishes doable in the time limit.
 - Respect allergies, diets and dislikes (e.g. add "vegetarian" or "nut-free" when relevant).
 - Never write list-style queries ("best", "ideas", "roundup", "easy recipes for").
 - Keep each under 10 words."""
