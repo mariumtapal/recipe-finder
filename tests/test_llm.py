@@ -67,7 +67,7 @@ def _fake_openai(monkeypatch, replies_by_provider):
     sent = []
 
     class FakeClient:
-        def __init__(self, api_key, base_url):
+        def __init__(self, api_key, base_url, **kw):
             self.key = api_key
             self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
 
@@ -120,3 +120,11 @@ def test_chat_tools_falls_back_to_second_provider(monkeypatch):
     _fake_openai(monkeypatch, {"main": RuntimeError("rate limited"), "backup": _reply(("stop", '{"reason": "done"}'))})
     name, args = llm.chat_tools([{"role": "user", "content": "x"}], TOOLS)
     assert name == "stop" and args.reason == "done"
+
+
+def test_clients_ask_for_gzip_not_brotli(monkeypatch):
+    """Old brotli libraries crash on Brotli replies (seen with Groq), so never accept them."""
+    created = []
+    monkeypatch.setattr(llm, "OpenAI", lambda **kw: created.append(kw) or None)
+    llm._client({"api_key": "k", "base_url": "u"})
+    assert created[0]["default_headers"]["Accept-Encoding"] == "gzip, deflate"

@@ -55,6 +55,16 @@ def _providers() -> list[dict]:
     return found
 
 
+# Ask servers for gzip, never Brotli: some Python installs (e.g. Anaconda's
+# brotli 1.0.9) crash decoding Brotli replies with "process() takes no keyword
+# arguments". Groq compresses with Brotli by default; Gemini doesn't.
+_HEADERS = {"Accept-Encoding": "gzip, deflate"}
+
+
+def _client(p: dict) -> OpenAI:
+    return OpenAI(api_key=p["api_key"], base_url=p["base_url"], default_headers=_HEADERS)
+
+
 def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
     """Send chat messages, return the reply text. Falls back across providers."""
     providers = _providers()
@@ -63,7 +73,7 @@ def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
     errors = []
     for p in providers:
         try:
-            client = OpenAI(api_key=p["api_key"], base_url=p["base_url"])
+            client = _client(p)
             resp = client.chat.completions.create(
                 model=p["model"], messages=messages, temperature=temperature
             )
@@ -90,7 +100,7 @@ def chat_tools(
     errors = []
     for p in providers:
         try:
-            client = OpenAI(api_key=p["api_key"], base_url=p["base_url"])
+            client = _client(p)
             resp = client.chat.completions.create(
                 model=p["model"],
                 messages=messages,
