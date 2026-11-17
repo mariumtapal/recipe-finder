@@ -29,19 +29,27 @@ def _now() -> datetime:
 
 
 # ----------------------------------------------------------------- tables
+# Streamlit re-imports changed project modules inside the running app. Without
+# this, re-running these class definitions raises "Table ... is already defined".
+_REDEFINE_OK = {"extend_existing": True}
+
+
 class RestrictionDB(SQLModel, table=True):
+    __table_args__ = _REDEFINE_OK
     id: int | None = Field(default=None, primary_key=True)
     type: str
     value: str
 
 
 class PreferenceDB(SQLModel, table=True):
+    __table_args__ = _REDEFINE_OK
     id: int | None = Field(default=None, primary_key=True)
     kind: str  # "like" or "dislike"
     item: str
 
 
 class PantryItemDB(SQLModel, table=True):
+    __table_args__ = _REDEFINE_OK
     id: int | None = Field(default=None, primary_key=True)
     name: str
     quantity: float | None = None
@@ -50,6 +58,7 @@ class PantryItemDB(SQLModel, table=True):
 
 
 class RecipeDB(SQLModel, table=True):
+    __table_args__ = _REDEFINE_OK
     id: int | None = Field(default=None, primary_key=True)
     url: str = Field(index=True, unique=True)
     title: str
@@ -61,6 +70,7 @@ class RecipeDB(SQLModel, table=True):
 
 
 class RatingDB(SQLModel, table=True):
+    __table_args__ = _REDEFINE_OK
     id: int | None = Field(default=None, primary_key=True)
     recipe_id: int = Field(foreign_key="recipedb.id", index=True)
     rating: int
@@ -69,6 +79,7 @@ class RatingDB(SQLModel, table=True):
 
 
 class ShoppingItemDB(SQLModel, table=True):
+    __table_args__ = _REDEFINE_OK
     id: int | None = Field(default=None, primary_key=True)
     name: str
     quantity: float | None = None
