@@ -25,8 +25,6 @@ You need about 10 minutes the first time. Steps are the same on Mac and Windows 
 git clone https://github.com/mariumtapal/recipe-finder.git
 cd recipe-finder
 ```
-> The newest version of the app currently lives on the `explore/aviva` branch. Until it is merged into
-> `main`, switch to it: `git switch explore/aviva`
 
 ### 3. Create a private Python environment and install the libraries
 This keeps the app's libraries separate from anything else on your computer.
