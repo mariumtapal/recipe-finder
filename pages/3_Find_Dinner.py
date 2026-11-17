@@ -5,7 +5,7 @@ from core import adapt, db, ranking, recommend
 from core.models import Ingredient, Recipe
 
 db.init_db()
-ui.page_header("🍳", "Find dinner", "Tell me what you are craving and how much time you have.", "peach")
+ui.page_header("🧑‍🍳", "What are you in the mood to eat?", "Tell me what you are craving and how much time you have.", "peach")
 
 st.session_state.setdefault("results", [])
 st.session_state.setdefault("notes", [])  # pipeline messages, e.g. why fewer than 5

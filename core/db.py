@@ -263,6 +263,19 @@ def add_rating(recipe: Recipe, rating: int, notes: str | None = None) -> None:
         s.commit()
 
 
+def remove_rating(url: str) -> None:
+    """Un-rate a recipe so it leaves Favorites. The recipe row is kept (shopping
+    items and category picks may point at it); only the rating is deleted."""
+    with Session(get_engine()) as s:
+        rec = s.exec(select(RecipeDB).where(RecipeDB.url == url)).first()
+        if rec is None:
+            return
+        row = s.exec(select(RatingDB).where(RatingDB.recipe_id == rec.id)).first()
+        if row:
+            s.delete(row)
+            s.commit()
+
+
 def list_rated_recipes(min_rating: int = 1) -> list[RatedRecipe]:
     """All rated recipes (newest first). Use this for taste learning: low
     ratings are information too."""

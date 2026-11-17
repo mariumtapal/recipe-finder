@@ -54,6 +54,15 @@ def test_rerating_updates_instead_of_duplicating():
     assert len(rated) == 1 and rated[0].rating == 5
 
 
+def test_remove_rating_unfavorites_but_keeps_recipe():
+    r = make_recipe(url="https://x.test/a")
+    db.add_rating(r, 5)
+    db.remove_rating(r.url)
+    assert db.list_rated_recipes() == []
+    assert db.get_recipe_by_url(r.url) is not None
+    db.remove_rating("https://x.test/unknown")  # no error
+
+
 def test_rating_must_be_1_to_5():
     import pytest
 

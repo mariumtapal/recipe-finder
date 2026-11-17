@@ -27,9 +27,9 @@ steps = [
      "pages/1_Profile.py", "Go to Profile"),
     ("🥕", "2. Peek in your pantry", "Add what you already have, so I can pick recipes that use it.",
      "pages/2_Pantry.py", "Go to Pantry"),
-    ("🍳", "3. Find dinner", "Say what you're in the mood for (\"cozy soup\", \"quick pasta\") "
+    ("🧑‍🍳", "3. Pick your mood", "Say what you're in the mood for (\"cozy soup\", \"quick pasta\") "
      "and how many minutes you have. I'll bring back up to 5 recipes.",
-     "pages/3_Find_Dinner.py", "Find dinner"),
+     "pages/3_Find_Dinner.py", "Find Recipe"),
     ("⭐", "4. Rate & shop", "Rate what you cooked (4–5 stars saves it to Favorites) and add "
      "missing ingredients to your Shopping List.",
      "pages/4_Favorites.py", "See Favorites"),
@@ -41,7 +41,7 @@ for i, (icon, title, text, page, link) in enumerate(steps):
         st.page_link(page, label=link, icon="➡️")
 
 st.info(
-    "✨ **Tip:** On Find Dinner, tick *\"Also show recipes that AI could adapt\"* and I'll "
+    "✨ **Tip:** On the Find Recipe page, tick *\"Also show recipes that AI could adapt\"* and I'll "
     "suggest swaps to make a recipe kosher, vegetarian, or allergy-friendly."
 )
 st.caption(

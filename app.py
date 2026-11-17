@@ -31,7 +31,7 @@ nav = st.navigation(
         st.Page("home.py", title="Home", icon="🏠", default=True),
         st.Page("pages/1_Profile.py", title="Profile", icon="👤"),
         st.Page("pages/2_Pantry.py", title="Pantry", icon="🥫"),
-        st.Page("pages/3_Find_Dinner.py", title="Find Dinner", icon="🍳"),
+        st.Page("pages/3_Find_Dinner.py", title="Find Recipe", icon="🧑‍🍳"),
         st.Page("pages/4_Favorites.py", title="Favorites", icon="⭐"),
         st.Page("pages/5_Shopping_List.py", title="Shopping List", icon="🛒"),
     ]

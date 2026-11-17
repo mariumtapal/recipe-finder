@@ -10,7 +10,7 @@ ui.page_header("⭐", "Favorites", "Every recipe you've rated.", "butter")
 
 favorites = db.list_rated_recipes()
 if not favorites:
-    st.info("Nothing here yet. Rate a recipe on the Find Dinner page.")
+    st.info("Nothing here yet. Rate a recipe on the Find Recipe page.")
 
 overrides = db.get_category_overrides()
 
@@ -53,10 +53,13 @@ for fav in favorites:
         with st.expander("Ingredients"):
             for ing in fav.ingredients:
                 st.write("• " + ing.raw)
-        b1, b2 = st.columns(2)
+        b1, b2, b3 = st.columns(3)
         b1.link_button("Open recipe", fav.url)
         if b2.button("Add ingredients to shopping list", key=f"shop_{fav.url}"):
             # Add every line; the Shopping page merges duplicates and leaves off pantry items.
             for ing in fav.ingredients:
                 db.add_shopping_item(ing.raw, None, None, fav.url)
             st.toast(f"Added {len(fav.ingredients)} ingredients from '{fav.title}'")
+        if b3.button("Remove from favorites", key=f"unfav_{fav.url}"):
+            db.remove_rating(fav.url)
+            st.rerun()
