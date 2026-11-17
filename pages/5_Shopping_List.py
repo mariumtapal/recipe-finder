@@ -2,7 +2,6 @@ import streamlit as st
 
 from core import db
 
-st.set_page_config(page_title="Shopping list", page_icon="🛒")
 db.init_db()
 st.title("🛒 Shopping list")
 

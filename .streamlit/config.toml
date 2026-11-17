@@ -1,0 +1,15 @@
+# Nibble Nook's pastel theme. Everyone who runs the app gets these colors
+# (people can still switch to Light/Dark in the ⋮ menu > Settings).
+[theme]
+base = "light"
+primaryColor = "#E68AAE"            # rose pink: buttons, sliders, links
+backgroundColor = "#FFF8F3"         # warm cream page
+secondaryBackgroundColor = "#FDE8EF" # blush pink: inputs, boxes
+textColor = "#4A3F4B"               # soft plum, easier on the eyes than black
+borderColor = "#F3D6E1"
+baseRadius = "large"                # rounder corners
+
+[theme.sidebar]
+backgroundColor = "#E8F4EE"         # mint sidebar
+secondaryBackgroundColor = "#D7EEE3"
+textColor = "#4A3F4B"

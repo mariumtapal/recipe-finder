@@ -3,7 +3,6 @@ import streamlit as st
 from core import adapt, db, ranking, recommend
 from core.models import FAVORITE_THRESHOLD, Ingredient, Recipe
 
-st.set_page_config(page_title="Find dinner", page_icon="🍳")
 db.init_db()
 st.title("🍳 Find dinner")
 

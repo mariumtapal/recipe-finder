@@ -11,6 +11,8 @@ from core import db
 from .helpers import make_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
+# app.py is the menu and shows home.py by default (home.py needs the menu for its
+# page links, so it is tested through app.py rather than on its own).
 PAGES = [str(ROOT / "app.py")] + sorted(glob.glob(str(ROOT / "pages" / "*.py")))
 
 
@@ -136,3 +138,18 @@ def test_find_dinner_shows_agent_steps(monkeypatch):
     at.run()
     assert not at.exception, at.exception
     assert any("Agent decided to stop" in m.value for m in at.markdown)
+
+
+
+def test_home_is_the_default_page_and_named_home():
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    assert not at.exception, at.exception
+    assert any("Nibble Nook" in t.value for t in at.title)
+
+
+@pytest.mark.parametrize("page", sorted(glob.glob(str(ROOT / "pages" / "*.py"))))
+def test_every_page_opens_through_the_menu(page):
+    """Pages run inside app.py's st.navigation, where e.g. a second set_page_config crashes."""
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    at.switch_page(str(Path(page).relative_to(ROOT))).run()
+    assert not at.exception, at.exception

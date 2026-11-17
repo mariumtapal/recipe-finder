@@ -2,7 +2,6 @@ import streamlit as st
 
 from core import db, filters
 
-st.set_page_config(page_title="Profile", page_icon="👤")
 db.init_db()
 st.title("👤 Your profile")
 

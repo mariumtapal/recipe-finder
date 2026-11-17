@@ -2,7 +2,6 @@ import streamlit as st
 
 from core import db
 
-st.set_page_config(page_title="Favorites", page_icon="⭐")
 db.init_db()
 st.title("⭐ Favorites")
 st.caption("Recipes you rated 4 or 5 stars.")
