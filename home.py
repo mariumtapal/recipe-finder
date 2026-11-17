@@ -19,7 +19,7 @@ with left:
         "from around the web that fit your tastes, your diet, and what's already in your pantry."
     )
 with right:
-    st.image(str(PICTURE), use_container_width=True)
+    st.image(str(PICTURE))  # natural size (360 px wide); works on old and new Streamlit
 
 st.subheader("How it works")
 steps = [
