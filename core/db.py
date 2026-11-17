@@ -68,6 +68,13 @@ class RatingDB(SQLModel, table=True):
     rated_at: datetime = Field(default_factory=_now)
 
 
+class RecipeCategoryDB(SQLModel, table=True):
+    """Only the categories the USER chose. Everything else is auto-guessed on the fly
+    (core/categorize.py), so improving the rules improves old recipes too."""
+    recipe_id: int = Field(foreign_key="recipedb.id", primary_key=True)
+    category: str
+
+
 class ShoppingItemDB(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str
@@ -267,6 +274,36 @@ def list_rated_recipes(min_rating: int = 1) -> list[RatedRecipe]:
 
 def list_favorites() -> list[RatedRecipe]:
     return list_rated_recipes(min_rating=FAVORITE_THRESHOLD)
+
+
+# ------------------------------------------------------------- categories
+def get_category_overrides() -> dict[str, str]:
+    """recipe url -> category the user picked (recipes left on automatic are absent)."""
+    with Session(get_engine()) as s:
+        pairs = s.exec(
+            select(RecipeDB.url, RecipeCategoryDB.category).where(
+                RecipeCategoryDB.recipe_id == RecipeDB.id
+            )
+        ).all()
+        return {url: cat for url, cat in pairs}
+
+
+def set_category(url: str, category: str | None) -> None:
+    """Pin a recipe to a category. None = go back to the automatic guess."""
+    with Session(get_engine()) as s:
+        rec = s.exec(select(RecipeDB).where(RecipeDB.url == url)).first()
+        if rec is None:
+            raise ValueError("Unknown recipe")
+        row = s.get(RecipeCategoryDB, rec.id)
+        if category is None:
+            if row:
+                s.delete(row)
+        elif row:
+            row.category = category
+            s.add(row)
+        else:
+            s.add(RecipeCategoryDB(recipe_id=rec.id, category=category))
+        s.commit()
 
 
 # --------------------------------------------------------- shopping list

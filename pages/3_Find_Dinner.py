@@ -1,7 +1,7 @@
 import streamlit as st
 
 from core import adapt, db, ranking, recommend
-from core.models import FAVORITE_THRESHOLD, Ingredient, Recipe
+from core.models import Ingredient, Recipe
 
 st.set_page_config(page_title="Find dinner", page_icon="🍳")
 db.init_db()
@@ -168,15 +168,14 @@ for i, recipe in enumerate(st.session_state["results"]):
 
             c1, c2 = st.columns(2)
             with c1:
-                st.caption("Rate it after cooking:")
+                st.caption("Rate it:")
                 stars = st.feedback("stars", key=f"stars_{i}")
                 if stars is not None:
                     rating = stars + 1
                     if st.session_state["saved_ratings"].get(recipe.url) != rating:
                         db.add_rating(recipe, rating)
                         st.session_state["saved_ratings"][recipe.url] = rating
-                        if rating >= FAVORITE_THRESHOLD:
-                            st.toast(f"Saved '{recipe.title}' to Favorites ⭐")
+                        st.toast(f"Saved '{recipe.title}' to Favorites ({'⭐' * rating})")
             with c2:
                 if need and st.button("Add missing to shopping list", key=f"shop_{i}"):
                     for ing in need:

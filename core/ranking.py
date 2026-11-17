@@ -88,3 +88,66 @@ def score_recipe(
     taste_score = len(mine & fav_words) / len(mine) if mine and fav_words else 0.0
 
     return 0.6 * pantry_score + 0.4 * taste_score
+
+
+# ------------------------------------------------------------ variety
+# Words that say nothing about WHAT the dish is.
+_GENERIC_TITLE_WORDS = {
+    "recipe", "recipes", "easy", "quick", "fast", "best", "simple", "homemade", "perfect",
+    "healthy", "minute", "minutes", "ultimate", "classic", "delicious", "the", "and", "with",
+    "for", "your", "one", "pot", "pan", "dinner", "lunch", "breakfast", "dessert", "style",
+}
+
+
+def _stem(word: str) -> str:
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def dish_words(title: str, request: str = "") -> set[str]:
+    """The words of a title that identify the KIND of dish ("mug", "cake"),
+    leaving out filler ("easy") and the words the user searched for ("chocolate"),
+    since every result shares those."""
+    skip = {_stem(w) for w in re.findall(r"[a-z]+", request.lower())}
+    words = {_stem(w) for w in re.findall(r"[a-z]+", title.lower()) if len(w) > 2}
+    return {w for w in words if w not in skip and w not in _GENERIC_TITLE_WORDS}
+
+
+MAX_PER_KIND = 2  # when variety runs out, show at most this many of one kind of dish
+
+
+def pick_diverse(ranked: list[Recipe], n: int, request: str = "") -> list[Recipe]:
+    """Choose up to n recipes from a best-first list without piling up one kind of dish.
+
+    Why: a search for "chocolate" can return five mug cakes. Pass 1 skips any recipe
+    whose title shares a dish word with one already chosen. Pass 2 tops up, but allows
+    at most MAX_PER_KIND of a kind and never the same title twice, so we'd rather show
+    fewer recipes than five near-copies."""
+    chosen = distinct_kinds(ranked, n, request)
+    titles = {_norm_title(r.title) for r in chosen}
+    for r in ranked:
+        if len(chosen) >= n:
+            break
+        if r in chosen or _norm_title(r.title) in titles:
+            continue
+        words = dish_words(r.title, request)
+        same = sum(1 for c in chosen if dish_words(c.title, request) & words)
+        if same < MAX_PER_KIND:
+            chosen.append(r)
+            titles.add(_norm_title(r.title))
+    return chosen
+
+
+def _norm_title(title: str) -> str:
+    return " ".join(re.findall(r"[a-z]+", title.lower()))
+
+
+def distinct_kinds(ranked: list[Recipe], n: int, request: str = "") -> list[Recipe]:
+    """Up to n recipes that are all different kinds of dish (pass 1 only)."""
+    chosen: list[Recipe] = []
+    used: set[str] = set()
+    for r in ranked:
+        words = dish_words(r.title, request)
+        if len(chosen) < n and not (words & used):
+            chosen.append(r)
+            used |= words
+    return chosen

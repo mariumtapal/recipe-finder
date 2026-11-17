@@ -124,6 +124,8 @@ Recipes they rated highly: {favorites}
 
 Write {k} different search queries, best first. Rules:
 - Each names ONE specific dish that fits the request, e.g. "honey garlic chicken thighs recipe".
+- Make the dishes DIFFERENT KINDS from each other (e.g. for "chocolate": brownies, then
+  pancakes, then pudding), never two variations of the same dish.
 - Each ends with the word "recipe".
 - Lean toward dishes doable in the time limit and similar to their likes and favorites.
 - Respect allergies, diets and dislikes (e.g. add "vegetarian" or "nut-free" when relevant).
@@ -214,7 +216,8 @@ Choose ONE:
   Learn from what was dropped: if many were too slow, ask for quicker dishes
   ("15 minute ...", "quick ..."); if many conflicted, name the restriction
   ("gluten-free ...", "vegetarian ..."); if many pages weren't recipes, name ONE
-  specific dish. Never repeat a tried query. End the query with "recipe".
+  specific dish. If the recipes found so far are all the same kind of dish (e.g. several
+  mug cakes), search for a clearly DIFFERENT kind. Never repeat a tried query. End the query with "recipe".
 - "stop" if more searching is unlikely to help.
 Give a one-sentence reason a user would understand."""
 
@@ -340,8 +343,10 @@ def run_pipeline(
                         reminders[recipe.url] = rm
         steps.append(_round_summary(query, len(passing) - fit_before, before, tally))
         if len(passing) >= n:
-            steps.append(f"Found {len(passing)} that fit (wanted {n}), so stopping.")
-            break  # enough: don't spend another search credit
+            if len(ranking.distinct_kinds(passing, n, request)) >= n:
+                steps.append(f"Found {len(passing)} that fit (wanted {n}), so stopping.")
+                break  # enough different dishes: don't spend another search credit
+            steps.append(f"{len(passing)} fit but too many are the same kind of dish, so looking for more variety.")
         if len(tried) >= MAX_SEARCHES:
             steps.append(f"Reached the limit of {MAX_SEARCHES} searches, so stopping.")
             break
@@ -365,8 +370,9 @@ def run_pipeline(
     def score(r: Recipe) -> float:
         return ranking.score_recipe(r, pantry, favorites)
 
-    # Recipes without dislikes first, then by score.
-    top = sorted(passing, key=lambda r: (r.url in disliked, -score(r)))[:n]
+    # Recipes without dislikes first, then by score; then spread across kinds of dish.
+    ranked = sorted(passing, key=lambda r: (r.url in disliked, -score(r)))
+    top = ranking.pick_diverse(ranked, n, request)
     if len(top) < n:
         notes.append(_shortfall_message(len(top), n, max_minutes, tally))
     # Fewest swaps first (less to change = more likely to work), then best score.
