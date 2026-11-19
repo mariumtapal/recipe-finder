@@ -47,3 +47,10 @@ def test_pipeline_keeps_searching_when_results_are_all_alike():
     )
     assert len(calls) == 2
     assert {"Chocolate Pancakes", "Fudgy Brownies"} <= {x.title for x in res.recipes}
+
+
+def test_never_two_of_the_same_kind_of_dish():
+    frittatas = [r("Salmon Frittata", "https://a.com/1"), r("Smoked Salmon Frittata", "https://b.com/2"),
+                 r("Spinach Frittata", "https://c.com/3"), r("Blueberry Pancakes", "https://d.com/4")]
+    got = [x.title for x in ranking.pick_diverse(frittatas, 5, "breakfast")]
+    assert got == ["Salmon Frittata", "Blueberry Pancakes"]  # one frittata, then something different

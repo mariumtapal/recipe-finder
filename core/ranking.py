@@ -122,16 +122,18 @@ def dish_words(title: str, request: str = "") -> set[str]:
     return {w for w in words if w not in skip and w not in _GENERIC_TITLE_WORDS}
 
 
-MAX_PER_KIND = 2  # when variety runs out, show at most this many of one kind of dish
+# At most this many recipes of one kind of dish. 1 = never two salmon frittatas:
+# with too few different dishes, the agent searches again or shows fewer recipes.
+MAX_PER_KIND = 1
 
 
 def pick_diverse(ranked: list[Recipe], n: int, request: str = "") -> list[Recipe]:
     """Choose up to n recipes from a best-first list without piling up one kind of dish.
 
     Why: a search for "chocolate" can return five mug cakes. Pass 1 skips any recipe
-    whose title shares a dish word with one already chosen. Pass 2 tops up, but allows
-    at most MAX_PER_KIND of a kind and never the same title twice, so we'd rather show
-    fewer recipes than five near-copies."""
+    whose title shares a dish word with one already chosen. Pass 2 tops up only up to
+    MAX_PER_KIND of a kind (1 = no top-up) and never the same title twice, so we'd
+    rather show fewer recipes than near-copies."""
     chosen = distinct_kinds(ranked, n, request)
     titles = {_norm_title(r.title) for r in chosen}
     for r in ranked:
