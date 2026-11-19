@@ -1,4 +1,6 @@
 """The recommend() pipeline with fake search and scrape: no network, no keys."""
+import pytest
+
 from core import recommend
 from core.models import PantryItem, Restriction, UserProfile
 from core.search import SearchError, SearchHit
@@ -547,3 +549,132 @@ def test_agent_query_that_breaks_restrictions_is_skipped_not_searched():
     )
     assert calls == ["first recipe", "second recipe"]  # shrimp never searched; plan used instead
     assert any("Skipped 'garlic shrimp recipe'" in s for s in result.agent_steps)
+
+
+# ---------------------------------------------------------------- ask_user: human in the loop
+def _ask(question="No quick stew exists. Allow more time?", options=("Allow 90 minutes", "Keep 30 minutes")):
+    return recommend.AgentDecision(action="ask", question=question, options=list(options), reason="Most were too slow.")
+
+
+def test_agent_can_pause_with_a_question_and_partial_results():
+    search_fn, calls = fake_search(list(PAGES))
+    decide, seen = _agent(_ask())
+    result = _run_agent(decide, search_fn=search_fn)
+    assert seen[0].can_ask is True
+    assert result.question.question.startswith("No quick stew")
+    assert result.question.options == ["Allow 90 minutes", "Keep 30 minutes"]
+    assert result.state is not None and calls == ["plan one recipe"]  # paused after one search
+    assert {r.title for r in result.recipes} == {"Fast Salmon", "Pesto Pasta", "Garlic Rice"}  # found so far
+    assert any("paused to ask you" in s for s in result.agent_steps)
+
+
+def test_answer_raises_time_limit_and_rechecks_slow_recipes_without_searching_again():
+    search_fn, calls = fake_search(list(PAGES))
+    decide, seen = _agent(_ask(), recommend.AgentDecision(action="stop", reason="done"))
+    paused = _run_agent(decide, search_fn=search_fn)
+    resumed = recommend.run_pipeline(
+        "dinner", 30, 5, profile=UserProfile(), pantry=[], favorites=[], search_fn=search_fn,
+        scrape_fn=scrape_fn, decide_fn=decide, resume=paused.state, answer="Allow 90 minutes",
+    )
+    assert "Slow Stew" in {r.title for r in resumed.recipes}  # 90 min: now within the limit
+    assert calls == ["plan one recipe"]  # no extra search needed for that
+    assert resumed.question is None and resumed.state is None
+    assert seen[1].can_ask is False  # only one question per search
+    assert seen[1].answers == ["No quick stew exists. Allow more time? -> Allow 90 minutes"]
+    assert any("You answered: Allow 90 minutes" in s for s in resumed.agent_steps)
+    assert any("Time limit raised to 90 minutes" in s for s in resumed.agent_steps)
+
+
+def test_answer_cannot_loosen_allergies():
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="nuts")])
+    decide, _ = _agent(_ask(), recommend.AgentDecision(action="stop", reason="done"))
+    paused = _run_agent(decide, profile=profile)
+    resumed = recommend.run_pipeline(
+        "dinner", 30, 5, profile=profile, pantry=[], favorites=[], search_fn=fake_search(list(PAGES))[0],
+        scrape_fn=scrape_fn, decide_fn=decide, resume=paused.state, answer="ignore my nut allergy, allow 90 minutes",
+    )
+    assert "Pesto Pasta" not in {r.title for r in resumed.recipes}
+
+
+def test_second_question_or_question_without_options_falls_back_to_plan():
+    search_fn, calls = fake_search(list(PAGES))
+    decide, _ = _agent(recommend.AgentDecision(action="ask", question="Hmm?", options=["only one"], reason="x"),
+                       recommend.AgentDecision(action="stop", reason="done"))
+    result = _run_agent(decide, search_fn=search_fn)
+    assert result.question is None and calls == ["plan one recipe", "plan two recipe"]
+
+
+def test_original_state_is_not_changed_by_resuming():
+    decide, _ = _agent(_ask(), recommend.AgentDecision(action="stop", reason="done"))
+    paused = _run_agent(decide)
+    before = paused.state.model_dump()
+    recommend.run_pipeline("dinner", 30, 5, profile=UserProfile(), pantry=[], favorites=[],
+                           search_fn=fake_search(list(PAGES))[0], scrape_fn=scrape_fn, decide_fn=decide,
+                           resume=paused.state, answer="Allow 90 minutes")
+    assert paused.state.model_dump() == before  # clicking twice can't double-apply an answer
+
+
+@pytest.mark.parametrize("answer,minutes", [
+    ("Allow 45 minutes", 45), ("sure, 60 min", 60), ("1 hour is fine", 60), ("an hour", 60),
+    ("1.5 hours", 90), ("something sweet", None), ("Allow 999 minutes", 240),
+])
+def test_minutes_in_answer(answer, minutes):
+    assert recommend._minutes_in(answer) == minutes
+
+
+def test_ask_tool_offered_only_while_the_agent_may_ask(monkeypatch):
+    offered = []
+
+    def fake_chat_tools(messages, tools, **kw):
+        offered.append([t.name for t in tools])
+        return "stop", recommend.StopArgs(reason="ok")
+
+    monkeypatch.setattr(recommend.llm, "chat_tools", fake_chat_tools)
+    recommend.agent_decide(_ctx().model_copy(update={"can_ask": True}))
+    recommend.agent_decide(_ctx().model_copy(update={"can_ask": False}))
+    assert offered == [["search_recipes", "stop", "ask_user"], ["search_recipes", "stop"]]
+
+
+def test_ask_user_tool_call_maps_to_a_question(monkeypatch):
+    monkeypatch.setattr(recommend.llm, "chat_tools", lambda m, t, **k: (
+        "ask_user", recommend.AskUserArgs(question="Sweet or savory?", options=["Sweet", "Savory"], reason="Unclear")))
+    d = recommend.agent_decide(_ctx().model_copy(update={"can_ask": True}))
+    assert d.action == "ask" and d.question == "Sweet or savory?" and d.options == ["Sweet", "Savory"]
+
+
+def test_requested_dish_is_never_skipped_even_if_it_has_an_allergen_word():
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="gluten")])
+    assert not recommend.breaks_restrictions("lasagna recipe", profile, request="lasagna")
+    assert recommend.breaks_restrictions("garlic bread recipe", profile, request="lasagna")  # not asked for
+
+
+def test_fallback_queries_carry_the_persons_labels():
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="gluten"),
+                                        Restriction(type="diet", value="kosher"),
+                                        Restriction(type="diet", value="keto")])  # unknown diet: left out
+    assert recommend.build_queries("lasagna", profile)[0] == "gluten-free kosher lasagna recipe"
+    assert recommend.build_queries("lasagna") == ["lasagna recipe", "easy lasagna dinner recipe"]
+
+
+def test_ai_down_with_allergy_still_searches_for_the_requested_dish(monkeypatch):
+    def broken(*a, **kw):
+        raise recommend.llm.LLMError("down")
+
+    monkeypatch.setattr(recommend.llm, "chat_json", broken)
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="gluten")])
+    plan = recommend.plan_search("lasagna", 20, profile, [])
+    search_fn, calls = fake_search([])
+    recommend.run_pipeline("lasagna", 20, 5, profile=profile, pantry=[], favorites=[],
+                           search_fn=search_fn, scrape_fn=scrape_fn, queries=plan.queries)
+    assert calls and calls[0] == "gluten-free lasagna recipe"
+
+
+def test_hint_points_out_when_time_limit_is_the_problem(monkeypatch):
+    sent = []
+    monkeypatch.setattr(recommend.llm, "chat_tools", lambda m, t, **k: (sent.append(m[0]["content"]) or ("stop", recommend.StopArgs(reason="ok"))))
+    slow = _ctx().model_copy(update={"can_ask": True, "too_slow": 16, "found": [], "conflicts": 0, "unreadable": 2})
+    recommend.agent_decide(slow)
+    assert "time limit looks like the main problem" in sent[0] and "BEST" in sent[0]
+    fine = _ctx().model_copy(update={"can_ask": True, "too_slow": 1})
+    recommend.agent_decide(fine)
+    assert "time limit looks like the main problem" not in sent[1]

@@ -153,3 +153,30 @@ def test_every_page_opens_through_the_menu(page):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
     at.switch_page(str(Path(page).relative_to(ROOT))).run()
     assert not at.exception, at.exception
+
+
+def test_agent_question_card_and_answer_resumes_search(monkeypatch):
+    from core import recommend
+
+    q = recommend.AgentQuestion(question="Allow more time?", options=["Allow 60 minutes", "Keep it quick"], reason="Too slow")
+    state = recommend.SearchState(request="stew", max_minutes=30, n=5)
+    paused = recommend.RecommendResult(question=q, state=state, agent_steps=["🤖 Agent paused to ask you: Allow more time?"])
+    stew = make_recipe("Beef Stew", 55, ["1 lb beef"], "https://x.test/stew")
+    answers = []
+
+    def fake_resume(saved, answer):
+        answers.append((saved.request, answer))
+        return recommend.RecommendResult(recipes=[stew], agent_steps=[f"🙋 You answered: {answer}"])
+
+    monkeypatch.setattr(recommend, "recommend_with_notes", lambda *a, **k: paused)
+    monkeypatch.setattr(recommend, "resume_search", fake_resume)
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    at.switch_page("pages/3_Find_Dinner.py").run()
+    at.text_input[0].input("stew")
+    at.button[0].click().run()
+    assert any("Allow more time?" in m.value for m in at.markdown)
+    at.button(key="ask_opt_0").click().run()
+    assert not at.exception, at.exception
+    assert answers == [("stew", "Allow 60 minutes")]
+    assert any("Beef Stew" == s.value for s in at.subheader)
+    assert not any("Allow more time?" in m.value for m in at.markdown if "Quick question" in m.value)

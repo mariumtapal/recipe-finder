@@ -27,6 +27,8 @@ st.session_state.setdefault("show_adaptable", False)
 st.session_state.setdefault("dislikes", {})  # recipe url -> disliked items it contains
 st.session_state.setdefault("reminders", {})  # recipe url -> e.g. "use the gluten-free option"
 st.session_state.setdefault("agent_steps", [])  # what the search agent did, step by step
+st.session_state.setdefault("question", None)  # the agent's question to the user, if it asked one
+st.session_state.setdefault("search_state", None)  # saved search, resumed after the user answers
 
 with st.form("search"):
     request = st.text_input("What are you in the mood for?", placeholder="fish, pasta, something with chicken...")
@@ -45,27 +47,63 @@ def _clear_adapt_state() -> None:
             del st.session_state[key]
 
 
+def _show_result(result: recommend.RecommendResult) -> None:
+    """Store a (possibly paused) search result so it survives Streamlit reruns."""
+    st.session_state["results"] = result.recipes
+    st.session_state["notes"] = result.notes
+    st.session_state["adaptable"] = result.adaptable
+    st.session_state["dislikes"] = result.dislikes
+    st.session_state["reminders"] = result.reminders
+    st.session_state["agent_steps"] = result.agent_steps
+    st.session_state["question"] = result.question
+    st.session_state["search_state"] = result.state
+
+
+def _clear_result() -> None:
+    _show_result(recommend.RecommendResult())
+
+
 if submitted and request.strip():
     _clear_adapt_state()
     with st.spinner(random.choice(LOADING_LINES)):
         try:
-            result = recommend.recommend_with_notes(request.strip(), max_minutes)
-            st.session_state["results"] = result.recipes
-            st.session_state["notes"] = result.notes
-            st.session_state["adaptable"] = result.adaptable
-            st.session_state["dislikes"] = result.dislikes
-            st.session_state["reminders"] = result.reminders
-            st.session_state["agent_steps"] = result.agent_steps
+            _show_result(recommend.recommend_with_notes(request.strip(), max_minutes))
             st.session_state["show_adaptable"] = allow_adapt
             st.session_state["saved_ratings"] = {}
         except Exception as e:  # don't crash the whole page on an API hiccup
-            st.session_state["results"] = []
-            st.session_state["notes"] = []
-            st.session_state["adaptable"] = []
-            st.session_state["dislikes"] = {}
-            st.session_state["reminders"] = {}
-            st.session_state["agent_steps"] = []
+            _clear_result()
             st.error(f"Something went wrong while searching: {e}")
+
+
+def _answer(text: str) -> None:
+    """Human in the loop: send the user's answer back and let the agent continue."""
+    saved = st.session_state["search_state"]
+    if saved is None or not text.strip():
+        return
+    with st.spinner(random.choice(LOADING_LINES)):
+        try:
+            _show_result(recommend.resume_search(saved, text.strip()))
+        except Exception as e:
+            st.session_state["question"] = None
+            st.error(f"Something went wrong while continuing the search: {e}")
+    st.rerun()
+
+
+# ------------------------------------------------------------ the agent's question (ask_user tool)
+if (question := st.session_state["question"]) is not None:
+    with st.container(border=True):
+        st.markdown(f"#### 🙋 Quick question\n{question.question}")
+        if question.reason:
+            st.caption(question.reason)
+        cols = st.columns(len(question.options))
+        for i, (col, option) in enumerate(zip(cols, question.options)):
+            if col.button(option, key=f"ask_opt_{i}"):
+                _answer(option)
+        with st.form("ask_other", clear_on_submit=True, border=False):
+            other = st.text_input("Or type your own answer", placeholder="e.g. something sweet, under an hour")
+            if st.form_submit_button("Send answer") and other.strip():
+                _answer(other)
+        st.caption("Below is what I've found so far.")
 
 pantry = db.list_pantry()
 profile = db.get_profile()
