@@ -166,3 +166,33 @@ def test_dislike_swap_offers_options_and_leftover_dislike_only_warns(monkeypatch
     card = adapt.build_adapted(r, {"1/2 cup cilantro": "1/2 cup parsley"}, p)
     assert not card.blocked  # dislikes never block
     assert any("dislike" in n for n in card.safety_notes)
+
+
+# ---------------------------------------------------------------- rate and save an adapted recipe
+def _card(ingredients=("1 can chickpeas", "1 cup cream")):
+    return adapt.AdaptedRecipe(
+        title="Chicken Alfredo (adapted)", url="https://www.example.com/alfredo", ingredients=list(ingredients),
+        changes=["Chicken -> chickpeas"], cooking_notes=["Warm the chickpeas 3 minutes"], total_minutes=20,
+    )
+
+
+def test_adapted_recipe_is_its_own_recipe_with_a_stable_url():
+    r = _card().as_recipe()
+    assert r.url.startswith("https://www.example.com/alfredo#nibble-adapted-")
+    assert r.url == _card().as_recipe().url  # same swaps -> same saved recipe
+    assert r.url != _card(("1 cup mushrooms", "1 cup cream")).as_recipe().url  # different swaps -> separate
+    assert [i.raw for i in r.ingredients] == ["1 can chickpeas", "1 cup cream"]
+    assert r.source_site == "example.com" and r.total_minutes == 20
+
+
+def test_rating_an_adapted_recipe_saves_it_with_notes_without_touching_the_original():
+    from core import db
+    original = make_recipe("Chicken Alfredo", 30, ["2 chicken breasts", "1 cup cream"], "https://www.example.com/alfredo")
+    db.add_rating(original, 3)
+    card = _card()
+    db.add_rating(card.as_recipe(), 5, notes=card.notes_text())
+    favs = db.list_favorites()
+    assert [f.title for f in favs] == ["Chicken Alfredo (adapted)"]
+    assert "What changed: Chicken -> chickpeas" in favs[0].notes and "Cooking notes:" in favs[0].notes
+    rated = {f.title: f.rating for f in db.list_rated_recipes()}
+    assert rated == {"Chicken Alfredo": 3, "Chicken Alfredo (adapted)": 5}

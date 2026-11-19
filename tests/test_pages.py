@@ -180,3 +180,16 @@ def test_agent_question_card_and_answer_resumes_search(monkeypatch):
     assert answers == [("stew", "Allow 60 minutes")]
     assert any("Beef Stew" == s.value for s in at.subheader)
     assert not any("Allow more time?" in m.value for m in at.markdown if "Quick question" in m.value)
+
+
+def test_favorites_show_ai_notes_for_adapted_recipes():
+    from core import adapt
+
+    card = adapt.AdaptedRecipe(title="Tacos (adapted)", url="https://x.test/tacos", ingredients=["1 cup beans"],
+                               changes=["Beef -> beans"])
+    db.add_rating(card.as_recipe(), 5, notes=card.notes_text())
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    at.switch_page("pages/4_Favorites.py").run()
+    assert not at.exception, at.exception
+    assert any("Tacos (adapted)" == s.value for s in at.subheader)
+    assert any("Beef -> beans" in m.value for m in at.markdown)

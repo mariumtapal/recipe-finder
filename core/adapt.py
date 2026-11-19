@@ -17,6 +17,9 @@ Copyright: like the rest of the app, we never reproduce the source's steps. The
 result is a "swap card" (ingredients, what changed, short cooking notes) that the
 user follows next to the original recipe page.
 """
+import hashlib
+from urllib.parse import urlparse
+
 from pydantic import BaseModel, Field
 
 from . import filters, llm, preferences
@@ -53,6 +56,32 @@ class AdaptedRecipe(BaseModel):
     @property
     def blocked(self) -> bool:
         return bool(self.still_conflicts)
+
+    def as_recipe(self) -> Recipe:
+        """This adapted version as its own Recipe, so it can be rated and saved.
+
+        Its url is the original page plus "#nibble-adapted-<id>": the link still opens
+        the original recipe, but rating the adaptation never overwrites the original,
+        and two different adaptations of one recipe are saved separately."""
+        digest = hashlib.sha1("\n".join(self.ingredients).encode()).hexdigest()[:8]
+        base = self.url.split("#", 1)[0]
+        return Recipe(
+            url=f"{base}#nibble-adapted-{digest}",
+            title=self.title,
+            total_minutes=self.total_minutes,
+            source_site=urlparse(base).netloc.removeprefix("www.") or None,
+            ingredients=[Ingredient(raw=line) for line in self.ingredients],
+        )
+
+    def notes_text(self) -> str:
+        """The AI's changes and cooking notes, kept with the rating so Favorites can show
+        how to cook it (the original page still has the steps)."""
+        parts = []
+        if self.changes:
+            parts.append("What changed: " + "; ".join(self.changes))
+        if self.cooking_notes:
+            parts.append("Cooking notes: " + "; ".join(self.cooking_notes))
+        return "\n".join(parts)
 
 
 # What we ask the LLM for (validated with Pydantic).

@@ -50,6 +50,10 @@ for fav in favorites:
         if new_cat != cat:
             db.set_category(fav.url, new_cat)
             st.rerun()
+        if fav.notes:  # e.g. an AI-adapted recipe's swaps and cooking notes
+            with st.expander("🤖 AI swaps and cooking notes"):
+                for line in fav.notes.splitlines():
+                    st.write(line)
         with st.expander("Ingredients"):
             for ing in fav.ingredients:
                 st.write("• " + ing.raw)

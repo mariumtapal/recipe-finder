@@ -4,7 +4,7 @@ import streamlit as st
 
 import ui
 from core import adapt, db, ranking, recommend
-from core.models import Ingredient, Recipe
+from core.models import FAVORITE_THRESHOLD, Recipe
 
 db.init_db()
 
@@ -63,9 +63,15 @@ def _clear_result() -> None:
     _show_result(recommend.RecommendResult())
 
 
+# Fixed slots: these two containers exist on EVERY run, so a rerun draws the spinner and
+# the question card in the same place as before instead of shifting them (which made
+# the old card linger below the new one, faded, while the next search ran).
+status_slot = st.container()
+question_slot = st.container()
+
 if submitted and request.strip():
     _clear_adapt_state()
-    with st.spinner(random.choice(LOADING_LINES)):
+    with status_slot, st.spinner(random.choice(LOADING_LINES)):
         try:
             _show_result(recommend.recommend_with_notes(request.strip(), max_minutes))
             st.session_state["show_adaptable"] = allow_adapt
@@ -75,34 +81,36 @@ if submitted and request.strip():
             st.error(f"Something went wrong while searching: {e}")
 
 
-def _answer(text: str) -> None:
-    """Human in the loop: send the user's answer back and let the agent continue."""
-    saved = st.session_state["search_state"]
-    if saved is None or not text.strip():
-        return
-    with st.spinner(random.choice(LOADING_LINES)):
-        try:
-            _show_result(recommend.resume_search(saved, text.strip()))
-        except Exception as e:
-            st.session_state["question"] = None
-            st.error(f"Something went wrong while continuing the search: {e}")
-    st.rerun()
+def _queue_answer(text: str | None = None) -> None:
+    """Button/form callback: remember the answer; it is sent on the run that follows."""
+    text = text if text is not None else st.session_state.get("ask_other_text", "")
+    if text and text.strip():
+        st.session_state["pending_answer"] = text.strip()
 
+
+# Human in the loop: send the user's answer back and let the agent continue.
+if (answer := st.session_state.pop("pending_answer", None)) and st.session_state["search_state"] is not None:
+    st.session_state["question"] = None  # the old card disappears right away
+    with status_slot, st.spinner(random.choice(LOADING_LINES)):
+        try:
+            _show_result(recommend.resume_search(st.session_state["search_state"], answer))
+        except Exception as e:
+            st.session_state["search_state"] = None
+            st.error(f"Something went wrong while continuing the search: {e}")
 
 # ------------------------------------------------------------ the agent's question (ask_user tool)
 if (question := st.session_state["question"]) is not None:
-    with st.container(border=True):
+    with question_slot.container(border=True):
         st.markdown(f"#### 🙋 Quick question\n{question.question}")
         if question.reason:
             st.caption(question.reason)
         cols = st.columns(len(question.options))
         for i, (col, option) in enumerate(zip(cols, question.options)):
-            if col.button(option, key=f"ask_opt_{i}"):
-                _answer(option)
+            col.button(option, key=f"ask_opt_{i}", on_click=_queue_answer, args=(option,))
         with st.form("ask_other", clear_on_submit=True, border=False):
-            other = st.text_input("Or type your own answer", placeholder="e.g. something sweet, under an hour")
-            if st.form_submit_button("Send answer") and other.strip():
-                _answer(other)
+            st.text_input("Or type your own answer", placeholder="e.g. something sweet, under an hour",
+                          key="ask_other_text")
+            st.form_submit_button("Send answer", on_click=_queue_answer)
         st.caption("Below is what I've found so far.")
 
 pantry = db.list_pantry()
@@ -130,12 +138,24 @@ def _show_card(card: adapt.AdaptedRecipe, key: str) -> None:
         else:
             st.caption(note)
     st.link_button("Open original recipe (follow its steps with these swaps)", card.url)
-    adapted = Recipe(url=card.url, title=card.title, ingredients=[Ingredient(raw=x) for x in card.ingredients])
-    _, need = ranking.split_by_pantry(adapted, pantry)
-    if need and st.button("Add missing to shopping list", key=f"adapt_shop_{key}"):
-        for ing in need:
-            db.add_shopping_item(ing.raw, None, None, card.url)
-        st.toast(f"Added {len(need)} items")
+    adapted = card.as_recipe()  # its own recipe, so it can be rated and saved
+    c1, c2 = st.columns(2)
+    with c1:
+        st.caption("Rate it after cooking (4–5 stars saves it to Favorites):")
+        stars = st.feedback("stars", key=f"adapt_stars_{key}")
+        if stars is not None:
+            rating = stars + 1
+            if st.session_state["saved_ratings"].get(adapted.url) != rating:
+                db.add_rating(adapted, rating, notes=card.notes_text() or None)
+                st.session_state["saved_ratings"][adapted.url] = rating
+                if rating >= FAVORITE_THRESHOLD:
+                    st.toast(f"Saved '{adapted.title}' to Favorites ⭐")
+    with c2:
+        _, need = ranking.split_by_pantry(adapted, pantry)
+        if need and st.button("Add missing to shopping list", key=f"adapt_shop_{key}"):
+            for ing in need:
+                db.add_shopping_item(ing.raw, None, None, card.url)
+            st.toast(f"Added {len(need)} items")
 
 
 def _adapt_panel(recipe: Recipe, key: str, ask_kosher_style: bool = True) -> None:
