@@ -73,14 +73,51 @@ Part 1 · about 1 min · running total 6.5 min
 
 ## 7. Decorators (Lecture 21)
 
-e.g. gluten allergy
+Review: Python decorators are used to midify or extend the behavior of functions and classes 
+without changing their original sourse code (Lecture 21). 
 
+An example of the use of decorators in our code is in teh test_filters.py file. This code is used to test whether
+recipies that don't meet dietary restrictions will be caught. Our code doesn't rely on AI to make these dicisions
+becasue AI can halucinate and allergy and dietry restrictions can be serious. However, we discovered that this caused some issues
+with search results. A recipie that contained "gluten free flour" would get flagged for "contains gluten" because of the word flour. 
+The decorator, @pytest.mark.parametrize, helped fix this issue. 
+This decorator allows us to run a test function multiple time with different test imputs. 
+
+## Decorators Continute
+Here is an example:
+We first imput different ways gluten free flour can be written into our decorator function and put it directly above the function we are "decorating"
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1 cup oat flour",  # oats are often cross-contaminated: needs a label
+        "gluten-free bread and wheat flour",  # the wheat is not excused
+        "1 cup almond flour and 1 cup all-purpose flour",
+        "1 cup buckwheat flour mixed with wheat flour",
+    ],
+)
+def test_gluten_still_blocked_when_not_clearly_free(line):
+    assert blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+
+Now the function will be able to test each type of flour and see if it gets blocked for not being gluten free.
+This test now passes and the agent can distinguish between types of gluten and gluten-free flours. 
 ::: {.notes}
 Part 1 · about 1 min · running total 7.5 min
 :::
+## ReAct Framework
+Our AI agent uses the ReAct Framework. The app gives the user the option of seeing the agent's "train of thought" with the button "how the agent searched"
+Human imput tool call
+(Show picture!)
+
+(Add a visual for this!)
 
 ## 8. Human in the loop (Lecture 22)
+Human in the loop (or HITL) is a big part of our AI agent. If the agent finds recipes that don't exactly fit the user's 
+preferences and dietary restrictions, it will give the user an option of making an AI swap. If the user selects that they want an AI swap,
+the agent will provide them with a few replacement options for the unexceptable ingredients. After the user selects one,
+the recipe ingrediant list will be updated. 
+(Show picture)
 
+The agent can also ask for user input if it's having a hard time finding recipes. 
 ::: {.notes}
 Part 2 · about 1 min · running total 15.5 min
 :::
@@ -88,6 +125,16 @@ Part 2 · about 1 min · running total 15.5 min
 <!-- ============================ Live demo (6 min) ============================ -->
 
 ## 9. Demo
+We're going to do a demo for the following: 
+Dietary restrictions: Vegetarian
+Add some things to pantry
+Allergies: peanuts, soy, onions
+Dislikes: spicy food
+Search for recipe: Thanksgiving main dishes
+add some things to shopping list and rate
+Save the recpie and then search again
+and add the things to the shopping list
+or do something cute like: snacks for finals studying
 
 ::: {.notes}
 Live demo · 6 min · running total 13.5 min. Backup: switch to the recorded video if anything fails.
@@ -96,13 +143,21 @@ Live demo · 6 min · running total 13.5 min. Backup: switch to the recorded vid
 <!-- ===================== Part 2: after the demo (6 min) ====================== -->
 
 ## 10. Process of fixing it
-
+The proccess of getting the AI agent running properly was a result of trial and error. With using Claude Code, we
+could make changes fast, but Claude could not anticipate what things would go wrong when we tried to use the agent. For example, 
+when we first started searching for recipies, a search result would give 5 recipies that were all the same type. For example,
+when we tried searching for "chocolate dessert" we got 5 mug cake recipes. Now the issue is fixed and the agent isn't allowed to 
+give the user more than two recipes that are too similar. 
 ::: {.notes}
 Part 2 · about 1 min · running total 14.5 min
 :::
 
 ## 11. Next steps
-
+While our AI agent is working well so far, there are many ways it can be improved: 
+MCPs
+A Model Context Protocol (MCP) connects AI agents to external tools, data sources and services (Lecture 20)
+Multimodal - imputting shopping lists so it can track what's in our pantry
+Stress testing on harder recipes
 - MCPs (Lecture 20)
 - Hosting?
 
