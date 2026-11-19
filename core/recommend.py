@@ -37,7 +37,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from . import db, filters, llm, preferences, ranking, scrape, search
-from .models import PantryItem, RatedRecipe, Recipe, UserProfile
+from .models import Ingredient, PantryItem, RatedRecipe, Recipe, UserProfile
 from .sample_data import fake_recipes
 from .sites import normalize_url
 
@@ -73,6 +73,7 @@ class _Tally(BaseModel):
     too_slow: int = 0
     no_time: int = 0
     conflicts: int = 0
+    off_request: int = 0  # not the kind of food asked for (relevance check)
 
 
 def recommend(request: str, max_minutes: int, n: int = 5) -> list[Recipe]:
@@ -100,6 +101,7 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
         like_terms=[w for like in profile.likes for w in terms.get(like, [like])],
         dislike_terms={d: terms.get(d, [d]) for d in profile.dislikes},
         dislike_exceptions=preferences.cached_exceptions(profile.dislikes),
+        fit_fn=None if plan.note else check_fit,
         # If the AI was unreachable for planning, don't keep calling it: follow the plan.
         decide_fn=None if plan.note else agent_decide,
     )
@@ -146,9 +148,13 @@ Recipes they rated highly: {favorites}
 Step 1, ideas: first think about what foods fit the request. List 6 to 8 WELL-KNOWN
 dishes that most home cooks would recognize and that people commonly make for it
 (e.g. "cozy winter breakfast": oatmeal, pancakes, shakshuka, frittata, baked French
-toast, breakfast hash). Prefer popular dishes over unusual ones; use an unusual
-ingredient only if the request asks for it. Leave out dishes that clearly break the
-restrictions or take far longer than the time limit.
+toast, breakfast hash). Base the ideas on the REQUEST ONLY, not on their likes.
+Match the TYPE of food asked for: a snack means small bites, finger food or treats
+(e.g. "romantic date snack": chocolate-covered strawberries, cheese board, bruschetta,
+stuffed dates), never a full main course; a dessert means sweets; a side means a side.
+Prefer popular dishes over unusual ones; use an unusual ingredient only if the request
+asks for it. Leave out dishes that clearly break the restrictions or take far longer
+than the time limit. At most ONE idea may be chosen because of their likes.
 
 Step 2, queries: write {k} different search queries for the best ideas, best first. Rules:
 - THE REQUEST COMES FIRST. Every query must be a dish that clearly answers the request.
@@ -205,8 +211,17 @@ def plan_search(
             note="Couldn't reach the AI for search ideas, so used a basic search.",
         )
     ideas = list(dict.fromkeys(" ".join(i.split())[:60] for i in plan.ideas if i.strip()))[:8]
-    queries = _clean_queries(plan.queries)
+    ideas = [i for i in ideas if not breaks_restrictions(i, profile)]
+    queries = [q for q in _clean_queries(plan.queries) if not breaks_restrictions(q, profile)]
     return SearchPlan(ideas=ideas, queries=queries or build_queries(request))
+
+
+def breaks_restrictions(text: str, profile: UserProfile) -> bool:
+    """True if a dish name or search query itself names something the person can't
+    eat (e.g. "shrimp skewers" for kosher). Same code rules as the recipe filter; it
+    only saves wasted searches, since every recipe found is still checked."""
+    probe = Recipe(url="about:query", title=text, ingredients=[Ingredient(raw=text)])
+    return any(c.hard for c in filters.find_conflict_details(probe, profile))
 
 
 def _clean_queries(raw: list[str]) -> list[str]:
@@ -236,6 +251,7 @@ class AgentContext(BaseModel):
     no_time: int
     conflicts: int
     unreadable: int
+    off_request: int = 0  # recipes that weren't the kind of food asked for
     planned: list[str]  # remaining queries from the original plan (suggestions)
     searches_left: int
     ideas: list[str] = Field(default_factory=list)  # well-known dishes that fit (from planning)
@@ -288,7 +304,8 @@ So far ({searches_left} searches left):
 - Queries tried: {tried}
 - Recipes that fit ({n_found}): {found}
 - Dropped: {too_slow} took too long, {no_time} had no cooking time listed,
-  {conflicts} conflicted with restrictions, {unreadable} pages weren't single recipes.
+  {conflicts} conflicted with restrictions, {unreadable} pages weren't single recipes,
+  {off_request} didn't match the request (wrong type of food).
 - Unused queries from the original plan: {planned}
 
 Call exactly ONE tool:
@@ -299,7 +316,10 @@ Call exactly ONE tool:
   specific dish. If the recipes found so far are all the same kind of dish (e.g. several
   mug cakes), search for a clearly DIFFERENT kind. Never repeat a tried query. End the query with "recipe".
   Pick the dish like a friend who knows what people enjoy: prefer an untried dish from
-  the list above, or another POPULAR, familiar dish that fits the request and their likes.
+  the list above, or another POPULAR, familiar dish that fits the request. Stay within
+  the TYPE of food asked for (a snack request means snacks, never a main course). Use
+  their likes only to choose among dishes that already fit; if many results "didn't
+  match the request", search for a dish that is more clearly that type of food.
   Avoid obscure dishes or unusual ingredients (e.g. millet porridge for a breakfast
   request) unless the request asks for them. Keep the request's theme in the query.
 - stop, if more searching is unlikely to help.
@@ -323,6 +343,7 @@ def agent_decide(ctx: AgentContext) -> AgentDecision:
         no_time=ctx.no_time,
         conflicts=ctx.conflicts,
         unreadable=ctx.unreadable,
+        off_request=ctx.off_request,
         planned="; ".join(ctx.planned) or "none",
         ideas="; ".join(ctx.ideas) or "none",
         likes=", ".join(ctx.likes) or "none",
@@ -383,6 +404,7 @@ def run_pipeline(
     like_terms: list[str] | None = None,
     dislike_terms: dict[str, list[str]] | None = None,
     dislike_exceptions: dict[str, list[str]] | None = None,
+    fit_fn: Callable[[str, list[Recipe]], list[bool]] | None = None,
 ) -> RecommendResult:
     """Steps 2b-9. Takes everything it needs as arguments so tests can pass fakes
     instead of hitting the network, the database or the LLM.
@@ -409,6 +431,13 @@ def run_pipeline(
     query: str | None = plan.pop(0) if plan else None
 
     while query and len(tried) < MAX_SEARCHES:
+        if breaks_restrictions(query, profile):  # e.g. the agent suggested shrimp for kosher
+            steps.append(f"Skipped '{query}': it names something your restrictions don't allow.")
+            tried.append(query)  # not searched, but never suggested again
+            query = next((q for q in plan if q.lower() not in {t.lower() for t in tried}), None)
+            if query:
+                plan.remove(query)
+            continue
         tried.append(query)
         before, fit_before = tally.model_copy(), len(passing)
         try:
@@ -419,6 +448,7 @@ def run_pipeline(
             break
         urls = [h.url for h in hits if normalize_url(h.url) not in seen]
         seen.update(normalize_url(u) for u in urls)
+        round_ok: list[tuple[Recipe, list[filters.Conflict]]] = []
         for recipe in _scrape_all(urls, scrape_fn):
             if recipe is None:
                 tally.unreadable += 1
@@ -435,12 +465,19 @@ def run_pipeline(
                     if all(c.adaptable for c in conflicts):
                         adaptable.append(AdaptableRecipe(recipe=recipe, conflicts=conflicts))
                 else:
-                    passing.append(recipe)
-                    # only soft conflicts: keep it, but label it
-                    if dl := sorted({c.value for c in conflicts if c.kind == "dislike"}):
-                        disliked[recipe.url] = dl
-                    if rm := list(dict.fromkeys(c.message for c in conflicts if c.kind == "choose-option")):
-                        reminders[recipe.url] = rm
+                    round_ok.append((recipe, conflicts))
+        # Relevance (soft, AI): is it the kind of food asked for? Safety was decided above, in code.
+        fits = fit_fn(request, [r for r, _ in round_ok]) if (fit_fn and round_ok) else [True] * len(round_ok)
+        for (recipe, conflicts), ok in zip(round_ok, fits):
+            if not ok:
+                tally.off_request += 1
+                continue
+            passing.append(recipe)
+            # only soft conflicts: keep it, but label it
+            if dl := sorted({c.value for c in conflicts if c.kind == "dislike"}):
+                disliked[recipe.url] = dl
+            if rm := list(dict.fromkeys(c.message for c in conflicts if c.kind == "choose-option")):
+                reminders[recipe.url] = rm
         steps.append(_round_summary(query, len(passing) - fit_before, before, tally))
         if len(passing) >= n:
             if len(ranking.distinct_kinds(passing, n, request)) >= n:
@@ -461,6 +498,7 @@ def run_pipeline(
             no_time=tally.no_time,
             conflicts=tally.conflicts,
             unreadable=tally.unreadable,
+            off_request=tally.off_request,
             planned=plan,
             searches_left=MAX_SEARCHES - len(tried),
             ideas=ideas or [],
@@ -488,6 +526,48 @@ def run_pipeline(
         reminders={r.url: reminders[r.url] for r in top if r.url in reminders},
         agent_steps=steps,
     )
+
+
+# ------------------------------------------------------------ is it the food they asked for?
+class _FitVerdict(BaseModel):
+    number: int
+    fits: bool
+
+
+class _FitVerdicts(BaseModel):
+    verdicts: list[_FitVerdict] = Field(default_factory=list)
+
+
+_FIT_PROMPT = """Someone asked a recipe app for: "{request}"
+
+For each recipe below, answer fits=true if it is the KIND of food they asked for, or
+fits=false if it is clearly not (e.g. a main course or a marinade for a "snack" request,
+a soup for a "dessert" request). Judge the type of food, not taste or diet.
+When unsure, answer true.
+
+Recipes:
+{recipes}"""
+
+
+def check_fit(request: str, recipes: list[Recipe]) -> list[bool]:
+    """ONE batched LLM call: is each recipe the kind of food that was asked for?
+    Relevance only (safety is code). Fails open: if the AI fails or skips one,
+    that recipe counts as fitting."""
+    if not recipes:
+        return []
+    lines = "\n".join(
+        f"{i}. {r.title} ({r.total_minutes} min). Ingredients: {'; '.join(x.raw for x in r.ingredients[:6])}"
+        for i, r in enumerate(recipes, 1)
+    )
+    try:
+        reply = llm.chat_json(
+            [{"role": "user", "content": _FIT_PROMPT.format(request=request.strip(), recipes=lines)}],
+            _FitVerdicts,
+        )
+    except Exception:
+        return [True] * len(recipes)
+    verdict = {v.number: v.fits for v in reply.verdicts}
+    return [verdict.get(i, True) for i in range(1, len(recipes) + 1)]
 
 
 # ------------------------------------------------------------ why each recipe fits
@@ -583,6 +663,7 @@ def _round_summary(query: str, fit: int, before: _Tally, after: _Tally) -> str:
         "no time listed": after.no_time - before.no_time,
         "conflicted with your profile": after.conflicts - before.conflicts,
         "not a recipe page": after.unreadable - before.unreadable,
+        "not a match for your request": after.off_request - before.off_request,
     }
     parts = [f"{k}: {v}" for k, v in dropped.items() if v]
     return f"Searched '{query}': {fit} fit" + (f" ({', '.join(parts)})." if parts else ".")
@@ -598,6 +679,8 @@ def _shortfall_message(found: int, n: int, max_minutes: int, t: _Tally) -> str:
         reasons.append(f"{t.conflicts} conflicted with your allergies, diet or dislikes")
     if t.unreadable:
         reasons.append(f"{t.unreadable} pages weren't readable recipes")
+    if t.off_request:
+        reasons.append(f"{t.off_request} weren't the kind of food you asked for")
     why = (" Skipped: " + "; ".join(reasons) + ".") if reasons else ""
     tip = " Try a longer time limit or a broader request." if t.too_slow or t.no_time else ""
     return f"Found {found} of {n} recipes.{why}{tip}"

@@ -462,3 +462,88 @@ def test_explain_fit_failure_leaves_recipes_unchanged(monkeypatch):
 def test_explain_fit_skips_the_ai_when_there_are_no_recipes(monkeypatch):
     monkeypatch.setattr(recommend.llm, "chat_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("called")))
     recommend.explain_fit("dinner", 30, [], UserProfile(), [])
+
+
+# ---------------------------------------------------------------- is it the kind of food asked for?
+def test_off_request_recipes_are_dropped_counted_and_shown_to_the_agent():
+    decide, seen = _agent(recommend.AgentDecision(action="stop", reason="done"))
+    asked = []
+
+    def fit_fn(request, recipes):
+        asked.append((request, [r.title for r in recipes]))
+        return [r.title != "Fast Salmon" for r in recipes]  # salmon dinner is not a snack
+
+    result = recommend.run_pipeline(
+        "romantic date snack", 30, 5, profile=UserProfile(), pantry=[], favorites=[],
+        search_fn=fake_search(list(PAGES))[0], scrape_fn=scrape_fn, queries=["q recipe"],
+        decide_fn=decide, fit_fn=fit_fn,
+    )
+    assert asked[0][0] == "romantic date snack"
+    assert "Fast Salmon" in asked[0][1]  # checked only after the safety filters passed it
+    assert "Fast Salmon" not in [r.title for r in result.recipes]
+    assert seen[0].off_request == 1
+    assert "not a match for your request: 1" in result.agent_steps[0]
+    assert "weren't the kind of food you asked for" in result.notes[-1]
+
+
+def test_fit_check_can_never_add_an_unsafe_recipe():
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="nuts")])
+    result = recommend.run_pipeline(
+        "pasta", 30, 5, profile=profile, pantry=[], favorites=[],
+        search_fn=fake_search(list(PAGES))[0], scrape_fn=scrape_fn, queries=["q recipe"],
+        fit_fn=lambda req, rs: [True] * len(rs),
+    )
+    assert "Pesto Pasta" not in [r.title for r in result.recipes]
+
+
+def test_check_fit_one_call_and_fails_open(monkeypatch):
+    calls = []
+
+    def fake(messages, schema, **kw):
+        calls.append(messages[0]["content"])
+        return schema(verdicts=[{"number": 1, "fits": False}])  # says nothing about #2
+
+    monkeypatch.setattr(recommend.llm, "chat_json", fake)
+    recipes = _two_recipes()
+    assert recommend.check_fit("snack", recipes) == [False, True]
+    assert len(calls) == 1 and "1. Garlic Rice" in calls[0] and "When unsure, answer true" in calls[0]
+
+    def broken(*a, **kw):
+        raise recommend.llm.LLMError("down")
+
+    monkeypatch.setattr(recommend.llm, "chat_json", broken)
+    assert recommend.check_fit("snack", recipes) == [True, True]
+
+
+def test_brainstorm_prompt_matches_type_of_food_and_limits_likes(monkeypatch):
+    sent = {}
+
+    def fake(messages, schema, **kw):
+        sent["p"] = messages[0]["content"]
+        return schema(ideas=[], queries=["x recipe"])
+
+    monkeypatch.setattr(recommend.llm, "chat_json", fake)
+    recommend.plan_search("romantic date snack", 30, UserProfile(likes=["salmon"]), [])
+    assert "REQUEST ONLY" in sent["p"] and "never a full main course" in sent["p"]
+
+
+def test_ideas_and_queries_that_break_restrictions_are_dropped(monkeypatch):
+    monkeypatch.setattr(recommend.llm, "chat_json", lambda m, schema, **k: schema(
+        ideas=["Chocolate-covered strawberries", "Honey-glazed shrimp skewers"],
+        queries=["shrimp skewers recipe", "chocolate strawberries recipe"]))
+    plan = recommend.plan_search("date snack", 30, UserProfile(restrictions=[Restriction(type="diet", value="kosher")]), [])
+    assert plan.ideas == ["Chocolate-covered strawberries"]
+    assert plan.queries == ["chocolate strawberries recipe"]
+
+
+def test_agent_query_that_breaks_restrictions_is_skipped_not_searched():
+    search_fn, calls = fake_search(list(PAGES))
+    decide, _ = _agent(recommend.AgentDecision(action="search", query="garlic shrimp", reason="try shrimp"),
+                       recommend.AgentDecision(action="stop", reason="done"))
+    profile = UserProfile(restrictions=[Restriction(type="allergy", value="shellfish")])
+    result = recommend.run_pipeline(
+        "dinner", 30, 5, profile=profile, pantry=[], favorites=[], search_fn=search_fn,
+        scrape_fn=scrape_fn, queries=["first recipe", "second recipe"], decide_fn=decide,
+    )
+    assert calls == ["first recipe", "second recipe"]  # shrimp never searched; plan used instead
+    assert any("Skipped 'garlic shrimp recipe'" in s for s in result.agent_steps)
