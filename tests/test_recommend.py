@@ -367,3 +367,55 @@ def test_agent_tool_failure_falls_back_to_plan(monkeypatch):
     result = _run_agent(recommend.agent_decide, search_fn=search_fn)
     assert calls == ["plan one recipe", "plan two recipe"]
     assert any("couldn't be reached" in s for s in result.agent_steps)
+
+
+# ---------------------------------------------------------------- brainstorm first, popular dishes
+def test_plan_search_brainstorms_ideas_before_queries(monkeypatch):
+    sent = {}
+
+    def fake_chat_json(messages, schema, **kw):
+        sent["prompt"], sent["schema"] = messages[0]["content"], schema
+        return schema(ideas=["Oatmeal", "  pancakes ", "Shakshuka", "Oatmeal"], queries=["cozy oatmeal recipe"])
+
+    monkeypatch.setattr(recommend.llm, "chat_json", fake_chat_json)
+    plan = recommend.plan_search("cozy winter breakfast", 30, UserProfile(likes=["cinnamon"]), [])
+    assert plan.ideas == ["Oatmeal", "pancakes", "Shakshuka"]  # trimmed, no repeats
+    assert plan.queries == ["cozy oatmeal recipe"] and plan.note is None
+    assert list(sent["schema"].model_json_schema()["properties"])[0] == "ideas"  # written first
+    assert "WELL-KNOWN" in sent["prompt"] and "cozy winter breakfast" in sent["prompt"]
+
+
+def test_plan_search_falls_back_without_ideas(monkeypatch):
+    def broken(*a, **kw):
+        raise recommend.llm.LLMError("down")
+
+    monkeypatch.setattr(recommend.llm, "chat_json", broken)
+    plan = recommend.plan_search("tacos", 30, UserProfile(), [])
+    assert plan.ideas == [] and plan.queries == recommend.build_queries("tacos") and plan.note
+
+
+def test_agent_sees_ideas_and_likes_and_ideas_are_shown():
+    decide, seen = _agent(recommend.AgentDecision(action="stop", reason="done"))
+    result = recommend.run_pipeline(
+        "dinner", 30, 5, profile=UserProfile(likes=["lemon"], dislikes=["olives"]), pantry=[], favorites=[],
+        search_fn=fake_search(list(PAGES))[0], scrape_fn=scrape_fn, queries=["plan one recipe"],
+        decide_fn=decide, ideas=["lemon chicken", "garlic rice"],
+    )
+    ctx = seen[0]
+    assert ctx.ideas == ["lemon chicken", "garlic rice"]
+    assert ctx.likes == ["lemon"] and ctx.dislikes == ["olives"]
+    assert result.agent_steps[0] == "🤖 Ideas that fit your request: lemon chicken, garlic rice."
+
+
+def test_agent_prompt_asks_for_popular_dishes_and_includes_context(monkeypatch):
+    sent = {}
+
+    def fake_chat_tools(messages, tools, **kw):
+        sent["prompt"] = messages[0]["content"]
+        return "stop", recommend.StopArgs(reason="ok")
+
+    monkeypatch.setattr(recommend.llm, "chat_tools", fake_chat_tools)
+    ctx = _ctx().model_copy(update={"ideas": ["pancakes"], "likes": ["cinnamon"], "dislikes": ["olives"]})
+    recommend.agent_decide(ctx)
+    for words in ("pancakes", "cinnamon", "olives", "POPULAR", "obscure"):
+        assert words in sent["prompt"]

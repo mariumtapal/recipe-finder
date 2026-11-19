@@ -84,7 +84,7 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
     if os.getenv("USE_FAKE_RECOMMEND", "0") == "1":
         return RecommendResult(recipes=fake_recipes(request, max_minutes, n))
     profile, favorites = db.get_profile(), db.list_favorites()
-    queries, note = suggest_queries(request, max_minutes, profile, favorites)
+    plan = plan_search(request, max_minutes, profile, favorites)
     result = run_pipeline(
         request,
         max_minutes,
@@ -92,12 +92,13 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
         profile=profile,
         pantry=db.list_pantry(),
         favorites=favorites,
-        queries=queries,
+        queries=plan.queries,
+        ideas=plan.ideas,
         # If the AI was unreachable for planning, don't keep calling it: follow the plan.
-        decide_fn=None if note else agent_decide,
+        decide_fn=None if plan.note else agent_decide,
     )
-    if note:
-        result.notes.insert(0, note)
+    if plan.note:
+        result.notes.insert(0, plan.note)
     return result
 
 
@@ -109,8 +110,20 @@ def build_queries(request: str) -> list[str]:
 
 # ------------------------------------------------------------ LLM queries
 class QueryPlan(BaseModel):
-    """What we ask Gemini to return; validated by Pydantic."""
+    """What we ask the AI to return; validated by Pydantic.
+
+    `ideas` comes FIRST in the schema on purpose: the model writes its brainstorm of
+    dishes that fit the request before it writes the queries, and picks from it.
+    """
+    ideas: list[str] = Field(default_factory=list)  # well-known dishes that fit the request
     queries: list[str] = Field(min_length=1)  # extras are cut in _clean_queries, not rejected
+
+
+class SearchPlan(BaseModel):
+    """The plan the agent starts from."""
+    ideas: list[str] = Field(default_factory=list)
+    queries: list[str]
+    note: str | None = None  # set when the AI couldn't be reached
 
 
 _QUERY_PROMPT = """You write web search queries that find SINGLE recipe pages (one dish per page).
@@ -122,7 +135,14 @@ Likes: {likes}
 Dislikes: {dislikes}
 Recipes they rated highly: {favorites}
 
-Write {k} different search queries, best first. Rules:
+Step 1, ideas: first think about what foods fit the request. List 6 to 8 WELL-KNOWN
+dishes that most home cooks would recognize and that people commonly make for it
+(e.g. "cozy winter breakfast": oatmeal, pancakes, shakshuka, frittata, baked French
+toast, breakfast hash). Prefer popular dishes over unusual ones; use an unusual
+ingredient only if the request asks for it. Leave out dishes that clearly break the
+restrictions or take far longer than the time limit.
+
+Step 2, queries: write {k} different search queries for the best ideas, best first. Rules:
 - THE REQUEST COMES FIRST. Every query must be a dish that clearly answers the request.
   If the request is a holiday, occasion or cuisine (e.g. "Hanukkah", "Thanksgiving",
   "Thai"), choose dishes traditionally made for it (e.g. Hanukkah: latkes, brisket,
@@ -143,12 +163,22 @@ Write {k} different search queries, best first. Rules:
 def suggest_queries(
     request: str, max_minutes: int, profile: UserProfile, favorites: list[RatedRecipe]
 ) -> tuple[list[str], str | None]:
+    """Just the queries and note (see plan_search for the dish ideas too)."""
+    plan = plan_search(request, max_minutes, profile, favorites)
+    return plan.queries, plan.note
+
+
+def plan_search(
+    request: str, max_minutes: int, profile: UserProfile, favorites: list[RatedRecipe]
+) -> SearchPlan:
     """Ask Gemini for specific search queries (one LLM call).
 
     Specific dish names find single recipe pages instead of "best of" list pages,
     which can't be scraped. This only steers the SEARCH: every recipe found still
     goes through the code filters, so a bad query can never let an allergen through.
-    Returns (queries, note); the note is set when we had to fall back.
+    The model first brainstorms well-known dishes that fit the request (ideas), then
+    writes queries for the best ones; the agent later picks from the same ideas.
+    The note is set when we had to fall back.
     """
     prompt = _QUERY_PROMPT.format(
         request=request.strip(),
@@ -162,11 +192,13 @@ def suggest_queries(
     try:
         plan = llm.chat_json([{"role": "user", "content": prompt}], QueryPlan)
     except Exception:  # not configured, rate limited, bad JSON twice...
-        return build_queries(request), "Couldn't reach the AI for search ideas, so used a basic search."
+        return SearchPlan(
+            queries=build_queries(request),
+            note="Couldn't reach the AI for search ideas, so used a basic search.",
+        )
+    ideas = list(dict.fromkeys(" ".join(i.split())[:60] for i in plan.ideas if i.strip()))[:8]
     queries = _clean_queries(plan.queries)
-    if not queries:
-        return build_queries(request), None
-    return queries, None
+    return SearchPlan(ideas=ideas, queries=queries or build_queries(request))
 
 
 def _clean_queries(raw: list[str]) -> list[str]:
@@ -198,6 +230,9 @@ class AgentContext(BaseModel):
     unreadable: int
     planned: list[str]  # remaining queries from the original plan (suggestions)
     searches_left: int
+    ideas: list[str] = Field(default_factory=list)  # well-known dishes that fit (from planning)
+    likes: list[str] = Field(default_factory=list)
+    dislikes: list[str] = Field(default_factory=list)
 
 
 class AgentDecision(BaseModel):
@@ -238,6 +273,8 @@ _AGENT_PROMPT = """You are a recipe-search agent. Decide the NEXT action.
 
 Goal: find {wanted} recipes for "{request}" that take at most {max_minutes} minutes.
 The person's restrictions: {restrictions}
+They like: {likes}. They dislike: {dislikes}.
+Well-known dishes that fit the request (from planning): {ideas}
 
 So far ({searches_left} searches left):
 - Queries tried: {tried}
@@ -253,6 +290,10 @@ Call exactly ONE tool:
   ("gluten-free ...", "vegetarian ..."); if many pages weren't recipes, name ONE
   specific dish. If the recipes found so far are all the same kind of dish (e.g. several
   mug cakes), search for a clearly DIFFERENT kind. Never repeat a tried query. End the query with "recipe".
+  Pick the dish like a friend who knows what people enjoy: prefer an untried dish from
+  the list above, or another POPULAR, familiar dish that fits the request and their likes.
+  Avoid obscure dishes or unusual ingredients (e.g. millet porridge for a breakfast
+  request) unless the request asks for them. Keep the request's theme in the query.
 - stop, if more searching is unlikely to help.
 Either way, give a one-sentence reason a user would understand."""
 
@@ -275,6 +316,9 @@ def agent_decide(ctx: AgentContext) -> AgentDecision:
         conflicts=ctx.conflicts,
         unreadable=ctx.unreadable,
         planned="; ".join(ctx.planned) or "none",
+        ideas="; ".join(ctx.ideas) or "none",
+        likes=", ".join(ctx.likes) or "none",
+        dislikes=", ".join(ctx.dislikes) or "none",
     )
     name, args = llm.chat_tools([{"role": "user", "content": prompt}], AGENT_TOOLS)
     if name == "search_recipes":
@@ -327,6 +371,7 @@ def run_pipeline(
     scrape_fn: Callable[[str], Recipe | None] | None = None,
     queries: list[str] | None = None,
     decide_fn: Callable[[AgentContext], AgentDecision] | None = None,
+    ideas: list[str] | None = None,
 ) -> RecommendResult:
     """Steps 2b-9. Takes everything it needs as arguments so tests can pass fakes
     instead of hitting the network, the database or the LLM.
@@ -346,6 +391,8 @@ def run_pipeline(
     reminders: dict[str, list[str]] = {}
     seen: set[str] = set()
     steps: list[str] = []
+    if ideas:
+        steps.append("🤖 Ideas that fit your request: " + ", ".join(ideas) + ".")
     plan = list(queries or build_queries(request))
     tried: list[str] = []
     query: str | None = plan.pop(0) if plan else None
@@ -403,6 +450,9 @@ def run_pipeline(
             unreadable=tally.unreadable,
             planned=plan,
             searches_left=MAX_SEARCHES - len(tried),
+            ideas=ideas or [],
+            likes=profile.likes,
+            dislikes=profile.dislikes,
         )
         query, step = _next_query(decide_fn, ctx, plan)
         steps.append(step)
