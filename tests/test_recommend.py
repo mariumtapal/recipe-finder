@@ -419,3 +419,46 @@ def test_agent_prompt_asks_for_popular_dishes_and_includes_context(monkeypatch):
     recommend.agent_decide(ctx)
     for words in ("pancakes", "cinnamon", "olives", "POPULAR", "obscure"):
         assert words in sent["prompt"]
+
+
+# ---------------------------------------------------------------- why each recipe fits
+def _two_recipes():
+    return [
+        make_recipe("Garlic Rice", 25, ["1 cup rice", "3 cloves garlic"], "https://e.com/garlic"),
+        make_recipe("Fast Salmon", 20, ["2 salmon fillets", "1 lemon"], "https://a.com/fast"),
+    ]
+
+
+def test_explain_fit_fills_reasons_in_one_batched_call(monkeypatch):
+    calls = []
+
+    def fake_chat_json(messages, schema, **kw):
+        calls.append(messages[0]["content"])
+        return schema(reasons=[{"number": 1, "why": "Uses the  rice and garlic you have."},
+                               {"number": 2, "why": "Ready in 20 minutes, with salmon you love."},
+                               {"number": 9, "why": "no such recipe"}])
+
+    monkeypatch.setattr(recommend.llm, "chat_json", fake_chat_json)
+    recipes = _two_recipes()
+    recommend.explain_fit("dinner", 30, recipes, UserProfile(likes=["salmon"]), [PantryItem(name="rice")])
+    assert len(calls) == 1  # one call for all recipes
+    assert recipes[0].why_it_fits == "Uses the rice and garlic you have."
+    assert recipes[1].why_it_fits.startswith("Ready in 20 minutes")
+    prompt = calls[0]
+    assert "1. Garlic Rice (25 min)" in prompt and "From their pantry: 1 cup rice" in prompt
+    assert "salmon" in prompt and "Never promise it is safe" in prompt
+
+
+def test_explain_fit_failure_leaves_recipes_unchanged(monkeypatch):
+    def broken(*a, **kw):
+        raise recommend.llm.LLMError("down")
+
+    monkeypatch.setattr(recommend.llm, "chat_json", broken)
+    recipes = _two_recipes()
+    recommend.explain_fit("dinner", 30, recipes, UserProfile(), [])
+    assert [r.why_it_fits for r in recipes] == [None, None]
+
+
+def test_explain_fit_skips_the_ai_when_there_are_no_recipes(monkeypatch):
+    monkeypatch.setattr(recommend.llm, "chat_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("called")))
+    recommend.explain_fit("dinner", 30, [], UserProfile(), [])

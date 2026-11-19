@@ -22,7 +22,8 @@ What runs today:
                      Pure code. Never skip, never delegate to the LLM. Unknown cooking
                      time is blocked (we can't promise it fits).
  7. Rank:            ranking.score_recipe() (pantry overlap + similarity to favorites).
- 8. Explain:         TODO - one LLM call writing `why_it_fits` for the top n.
+ 8. Explain:         explain_fit() - ONE LLM call writes a one-line `why_it_fits` for all
+                     the top recipes together (batched to save free-tier quota).
  9. Return:          RecommendResult(recipes, notes). Fewer than n comes with notes
                      explaining why, never a crash.
 
@@ -99,6 +100,8 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
     )
     if plan.note:
         result.notes.insert(0, plan.note)
+    else:  # the AI is reachable: add a one-line reason to each recipe
+        explain_fit(request, max_minutes, result.recipes, profile, db.list_pantry())
     return result
 
 
@@ -475,6 +478,73 @@ def run_pipeline(
         reminders={r.url: reminders[r.url] for r in top if r.url in reminders},
         agent_steps=steps,
     )
+
+
+# ------------------------------------------------------------ why each recipe fits
+class FitReason(BaseModel):
+    number: int  # the recipe's number in the prompt (1, 2, ...)
+    why: str
+
+
+class FitReasons(BaseModel):
+    reasons: list[FitReason] = Field(default_factory=list)
+
+
+_EXPLAIN_PROMPT = """For each recipe below, write ONE short, friendly sentence (under 20 words)
+on why it fits this person's request.
+
+Request: "{request}" (at most {max_minutes} minutes)
+Their likes: {likes}
+Already in their pantry: {pantry}
+
+Recipes:
+{recipes}
+
+Rules:
+- Mention the most relevant reason: how it matches the request, its cooking time,
+  a liked ingredient, or pantry items they already have.
+- Only use facts from the recipe lines above. Do not invent ingredients or times.
+- Never promise it is safe for allergies or a diet (the app checks those separately).
+- Return one reason per recipe number."""
+
+
+def explain_fit(
+    request: str,
+    max_minutes: int,
+    recipes: list[Recipe],
+    profile: UserProfile,
+    pantry: list[PantryItem],
+) -> None:
+    """Fill in each recipe's `why_it_fits` with ONE batched LLM call.
+
+    Purely a nice-to-have: if the AI fails or skips a recipe, that recipe just has
+    no reason shown. It never changes which recipes are shown (safety is code).
+    """
+    if not recipes:
+        return
+    lines = []
+    for i, r in enumerate(recipes, 1):
+        have, _ = ranking.split_by_pantry(r, pantry)
+        ingredients = "; ".join(ing.raw for ing in r.ingredients[:8])
+        lines.append(
+            f"{i}. {r.title} ({r.total_minutes} min). Ingredients: {ingredients}. "
+            f"From their pantry: {', '.join(ing.raw for ing in have[:4]) or 'none'}"
+        )
+    prompt = _EXPLAIN_PROMPT.format(
+        request=request.strip(),
+        max_minutes=max_minutes,
+        likes=", ".join(profile.likes) or "none",
+        pantry=", ".join(p.name for p in pantry[:15]) or "nothing listed",
+        recipes="\n".join(lines),
+    )
+    try:
+        reply = llm.chat_json([{"role": "user", "content": prompt}], FitReasons)
+    except Exception:
+        return  # no reasons this time; the recipes still show
+    for reason in reply.reasons:
+        why = " ".join(reason.why.split())[:180]
+        if 1 <= reason.number <= len(recipes) and why:
+            recipes[reason.number - 1].why_it_fits = why
 
 
 def _scrape_all(urls: list[str], scrape_fn: Callable[[str], Recipe | None]) -> list[Recipe | None]:

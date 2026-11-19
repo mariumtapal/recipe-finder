@@ -154,7 +154,7 @@ for i, recipe in enumerate(st.session_state["results"]):
                 meta.append(recipe.source_site)
             st.caption(" · ".join(meta))
             if recipe.why_it_fits:
-                st.write(recipe.why_it_fits)
+                st.markdown(f"💡 *{recipe.why_it_fits}*")
             disliked = st.session_state["dislikes"].get(recipe.url)
             if disliked:
                 st.warning("Contains something you dislike: " + ", ".join(disliked))
