@@ -3,6 +3,7 @@ import re
 
 from .filters import NOT_REALLY
 from .models import Ingredient, PantryItem, RatedRecipe, Recipe
+from .textmatch import contains_term
 
 # A word right BEFORE the pantry word that makes it a different product:
 # "dairy-free butter", "cassava flour", "vegan cheese", "coconut milk".
@@ -72,10 +73,14 @@ def _tokens(ings: list[Ingredient]) -> set[str]:
 
 
 def score_recipe(
-    recipe: Recipe, pantry: list[PantryItem], favorites: list[RatedRecipe]
+    recipe: Recipe,
+    pantry: list[PantryItem],
+    favorites: list[RatedRecipe],
+    like_terms: list[str] | None = None,
 ) -> float:
     """0..1. 60% how much you already have, 40% overlap with ingredients of
-    recipes you've rated highly."""
+    recipes you've rated highly. With like_terms (words for the user's likes, see
+    core/preferences.py), 15% of the score goes to containing something they like."""
     if not recipe.ingredients:
         return 0.0
     have, _ = split_by_pantry(recipe, pantry)
@@ -87,7 +92,12 @@ def score_recipe(
     mine = _tokens(recipe.ingredients)
     taste_score = len(mine & fav_words) / len(mine) if mine and fav_words else 0.0
 
-    return 0.6 * pantry_score + 0.4 * taste_score
+    base = 0.6 * pantry_score + 0.4 * taste_score
+    if not like_terms:
+        return base
+    text = " ".join([recipe.title] + [i.text for i in recipe.ingredients]).lower()
+    liked = any(contains_term(text, t) for t in like_terms)
+    return 0.85 * base + 0.15 * (1.0 if liked else 0.0)
 
 
 # ------------------------------------------------------------ variety

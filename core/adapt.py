@@ -19,7 +19,7 @@ user follows next to the original recipe page.
 """
 from pydantic import BaseModel, Field
 
-from . import filters, llm
+from . import filters, llm, preferences
 from .filters import Conflict, KosherStyle
 from .models import Ingredient, Recipe, UserProfile
 
@@ -90,13 +90,24 @@ def needs_kosher_style(recipe: Recipe, profile: UserProfile) -> bool:
     )
 
 
+def _details(recipe: Recipe, profile: UserProfile, kosher_style: KosherStyle | None) -> list[Conflict]:
+    """filters.find_conflict_details with the expanded dislike words (cache only, no AI call)."""
+    return filters.find_conflict_details(
+        recipe,
+        profile,
+        kosher_style,
+        dislike_terms=preferences.cached_terms(profile.dislikes),
+        dislike_exceptions=preferences.cached_exceptions(profile.dislikes),
+    )
+
+
 def conflicts_for(
     recipe: Recipe, profile: UserProfile, kosher_style: KosherStyle | None = None
 ) -> list[Conflict]:
     """The ingredient lines that must change (pure code). Title-only mentions
     ("Cilantro Lime Rice" with no cilantro line) have nothing to swap."""
     return [
-        c for c in filters.find_conflict_details(recipe, profile, kosher_style) if not c.in_title_only
+        c for c in _details(recipe, profile, kosher_style) if not c.in_title_only
     ]
 
 
@@ -111,7 +122,7 @@ def _describe_profile(profile: UserProfile, kosher_style: KosherStyle | None) ->
 
 def _option_is_safe(option: str, profile: UserProfile, kosher_style: KosherStyle | None) -> bool:
     probe = Recipe(url="about:option", title="", ingredients=[Ingredient(raw=option)])
-    return not filters.find_conflict_details(probe, profile, kosher_style)
+    return not _details(probe, profile, kosher_style)
 
 
 def _reasons_by_line(conflicts: list[Conflict]) -> dict[str, list[str]]:
@@ -228,7 +239,7 @@ def build_adapted(
         total_minutes=reply.total_minutes,
         ingredients=[Ingredient(raw=line) for line in ingredients],
     )
-    remaining = filters.find_conflict_details(adapted, profile, kosher_style)
+    remaining = _details(adapted, profile, kosher_style)
     notes = safety_notes(recipe, profile, kosher_style)
     leftover_dislikes = sorted({c.value for c in remaining if not c.hard})
     if leftover_dislikes:  # dislikes never block; just say so
@@ -249,7 +260,7 @@ def safety_notes(recipe: Recipe, profile: UserProfile, kosher_style: KosherStyle
     """Warnings written by code, shown on every adapted card."""
     notes = ["AI-adapted: not tested by the recipe's author. Read the original steps "
              "and skip anything that uses a removed ingredient."]
-    original = filters.find_conflict_details(recipe, profile, kosher_style)
+    original = _details(recipe, profile, kosher_style)
     allergies = sorted({c.value for c in original if c.kind == "allergy"})
     if allergies:
         notes.append(

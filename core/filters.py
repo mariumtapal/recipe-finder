@@ -377,12 +377,21 @@ def _hits(lines: list[str], terms: list[str], r: Restriction | None) -> list[tup
 
 
 def find_conflict_details(
-    recipe: Recipe, profile: UserProfile, kosher_style: KosherStyle | None = None
+    recipe: Recipe,
+    profile: UserProfile,
+    kosher_style: KosherStyle | None = None,
+    dislike_terms: dict[str, list[str]] | None = None,
+    dislike_exceptions: dict[str, list[str]] | None = None,
 ) -> list[Conflict]:
     """Every reason this recipe doesn't fit, one entry per offending line.
 
     kosher_style: if the person chose a meat or dairy meal, the other side's
     ingredients are conflicts. If not chosen, a recipe mixing both is a conflict.
+    dislike_terms: {dislike: words} from core/preferences.py (e.g. "spicy food" ->
+    jalapeño, cayenne...). Matching stays plain code; without it a dislike matches
+    its own words only. Dislikes are soft, so this never hides a recipe.
+    dislike_exceptions: {dislike: phrases that are OK}, e.g. "avocado oil" for an
+    avocado dislike; a mention inside such a phrase doesn't count.
     """
     if profile.restrictions and not recipe.ingredients:
         return [Conflict(kind="unverifiable", value="", term="", line="")]
@@ -425,7 +434,17 @@ def find_conflict_details(
                 ]
 
     for dislike in profile.dislikes:
-        add("dislike", dislike, [dislike], None)
+        ok_phrases = (dislike_exceptions or {}).get(dislike, [])
+        terms = (dislike_terms or {}).get(dislike) or [dislike]
+        if not ok_phrases:
+            add("dislike", dislike, terms, None)
+            continue
+        for line, term in _hits(lines, terms, None):
+            remainder = line.lower()
+            for phrase in ok_phrases:
+                remainder = remainder.replace(phrase.lower(), " ")
+            if contains_term(remainder, term):  # a mention outside the OK phrase
+                conflicts.append(Conflict(kind="dislike", value=dislike, term=term, line=line))
 
     return conflicts
 

@@ -1,6 +1,6 @@
 import streamlit as st
 
-from core import db, filters
+from core import db, filters, preferences
 
 import ui
 
@@ -38,9 +38,15 @@ with st.form("add_restriction", clear_on_submit=True):
 # ---- likes / dislikes
 def preference_section(kind: str, title: str, items: list[str], placeholder: str):
     st.subheader(title)
+    terms = preferences.cached_terms(items)  # what the AI understood (no AI call here)
     for item in items:
         c1, c2 = st.columns([4, 1])
         c1.write(item)
+        extra = [w for w in terms.get(item, []) if w != item.lower()]
+        c1.caption(
+            "🤖 I look for: " + ", ".join(extra[:12]) + (" …" if len(extra) > 12 else "")
+            if extra else "🤖 I'll work out what this means on your next search."
+        )
         if c2.button("Remove", key=f"rm_{kind}_{item}"):
             db.remove_preference(kind, item)
             st.rerun()

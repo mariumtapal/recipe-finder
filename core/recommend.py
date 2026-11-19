@@ -36,7 +36,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import db, filters, llm, ranking, scrape, search
+from . import db, filters, llm, preferences, ranking, scrape, search
 from .models import PantryItem, RatedRecipe, Recipe, UserProfile
 from .sample_data import fake_recipes
 from .sites import normalize_url
@@ -85,6 +85,8 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
     if os.getenv("USE_FAKE_RECOMMEND", "0") == "1":
         return RecommendResult(recipes=fake_recipes(request, max_minutes, n))
     profile, favorites = db.get_profile(), db.list_favorites()
+    # Concepts like "spicy food" -> jalapeño, cayenne... (one AI call, cached per item)
+    terms = preferences.expand(profile.likes + profile.dislikes)
     plan = plan_search(request, max_minutes, profile, favorites)
     result = run_pipeline(
         request,
@@ -95,6 +97,9 @@ def recommend_with_notes(request: str, max_minutes: int, n: int = 5) -> Recommen
         favorites=favorites,
         queries=plan.queries,
         ideas=plan.ideas,
+        like_terms=[w for like in profile.likes for w in terms.get(like, [like])],
+        dislike_terms={d: terms.get(d, [d]) for d in profile.dislikes},
+        dislike_exceptions=preferences.cached_exceptions(profile.dislikes),
         # If the AI was unreachable for planning, don't keep calling it: follow the plan.
         decide_fn=None if plan.note else agent_decide,
     )
@@ -375,6 +380,9 @@ def run_pipeline(
     queries: list[str] | None = None,
     decide_fn: Callable[[AgentContext], AgentDecision] | None = None,
     ideas: list[str] | None = None,
+    like_terms: list[str] | None = None,
+    dislike_terms: dict[str, list[str]] | None = None,
+    dislike_exceptions: dict[str, list[str]] | None = None,
 ) -> RecommendResult:
     """Steps 2b-9. Takes everything it needs as arguments so tests can pass fakes
     instead of hitting the network, the database or the LLM.
@@ -419,7 +427,9 @@ def run_pipeline(
             elif not filters.within_time(recipe, max_minutes):
                 tally.too_slow += 1
             else:
-                conflicts = filters.find_conflict_details(recipe, profile)
+                conflicts = filters.find_conflict_details(
+                    recipe, profile, dislike_terms=dislike_terms, dislike_exceptions=dislike_exceptions
+                )
                 if any(c.hard for c in conflicts):
                     tally.conflicts += 1
                     if all(c.adaptable for c in conflicts):
@@ -461,7 +471,7 @@ def run_pipeline(
         steps.append(step)
 
     def score(r: Recipe) -> float:
-        return ranking.score_recipe(r, pantry, favorites)
+        return ranking.score_recipe(r, pantry, favorites, like_terms)
 
     # Recipes without dislikes first, then by score; then spread across kinds of dish.
     ranked = sorted(passing, key=lambda r: (r.url in disliked, -score(r)))
