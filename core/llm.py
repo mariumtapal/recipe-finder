@@ -7,9 +7,11 @@ limit, outage), the optional FALLBACK_LLM_* provider is tried automatically.
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import TypeVar
 
+import openai
 from openai import OpenAI
 from pydantic import BaseModel
 
@@ -61,8 +63,41 @@ def _providers() -> list[dict]:
 _HEADERS = {"Accept-Encoding": "gzip, deflate"}
 
 
+# Speed: a busy provider (e.g. Gemini returning 503) can take ~36 s to fail, and the
+# OpenAI library would retry it twice on its own (~2 minutes per call) before we ever
+# reached the backup. So: no hidden retries, a time limit per call, and a provider
+# that just failed is skipped for a while, so the backup answers right away.
+TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "20"))
+COOLDOWN_SECONDS = 120.0
+_cooling_until: dict[str, float] = {}  # provider name -> time it may be tried again
+
+
 def _client(p: dict) -> OpenAI:
-    return OpenAI(api_key=p["api_key"], base_url=p["base_url"], default_headers=_HEADERS)
+    return OpenAI(
+        api_key=p["api_key"],
+        base_url=p["base_url"],
+        default_headers=_HEADERS,
+        max_retries=0,
+        timeout=TIMEOUT_SECONDS,
+    )
+
+
+def _usable(providers: list[dict]) -> list[dict]:
+    """Providers not cooling down, in order. If ALL are cooling down, try them all
+    anyway: a slow answer beats no answer."""
+    now = time.monotonic()
+    ready = [p for p in providers if _cooling_until.get(p["name"], 0) <= now]
+    return ready or providers
+
+
+def _note_failure(p: dict, e: Exception) -> None:
+    """Cool down a provider only for outages (busy, timeout, unreachable), not for
+    a bad reply from a working model."""
+    busy = isinstance(e, (openai.APITimeoutError, openai.APIConnectionError, openai.RateLimitError)) or (
+        isinstance(e, openai.APIStatusError) and e.status_code >= 500
+    )
+    if busy:
+        _cooling_until[p["name"]] = time.monotonic() + COOLDOWN_SECONDS
 
 
 def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
@@ -71,7 +106,7 @@ def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
     if not providers:
         raise LLMError("No LLM configured. Set LLM_API_KEY, LLM_BASE_URL and LLM_MODEL in .env")
     errors = []
-    for p in providers:
+    for p in _usable(providers):
         try:
             client = _client(p)
             resp = client.chat.completions.create(
@@ -79,6 +114,7 @@ def chat(messages: list[dict], *, temperature: float = 0.3) -> str:
             )
             return resp.choices[0].message.content or ""
         except Exception as e:  # rate limit, network, wrong model name... try the next one
+            _note_failure(p, e)
             errors.append(f"{p['name']}: {e}")
     raise LLMError("All LLM providers failed:\n" + "\n".join(errors))
 
@@ -98,7 +134,7 @@ def chat_tools(
         raise LLMError("No LLM configured. Set LLM_API_KEY, LLM_BASE_URL and LLM_MODEL in .env")
     by_name = {t.name: t for t in tools}
     errors = []
-    for p in providers:
+    for p in _usable(providers):
         try:
             client = _client(p)
             resp = client.chat.completions.create(
@@ -117,6 +153,7 @@ def chat_tools(
                 raise LLMError(f"the model called an unknown tool '{call.function.name}'")
             return spec.name, spec.args.model_validate_json(call.function.arguments or "{}")
         except Exception as e:  # rate limit, no/unknown tool call, bad arguments... try the next one
+            _note_failure(p, e)
             errors.append(f"{p['name']}: {e}")
     raise LLMError("No valid tool call from any LLM provider:\n" + "\n".join(errors))
 

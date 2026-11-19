@@ -128,3 +128,51 @@ def test_clients_ask_for_gzip_not_brotli(monkeypatch):
     monkeypatch.setattr(llm, "OpenAI", lambda **kw: created.append(kw) or None)
     llm._client({"api_key": "k", "base_url": "u"})
     assert created[0]["default_headers"]["Accept-Encoding"] == "gzip, deflate"
+
+
+# ---------------------------------------------------------------- speed: timeouts and cooldown
+import openai  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_cooldowns():
+    llm._cooling_until.clear()
+    yield
+    llm._cooling_until.clear()
+
+
+def _busy_error():
+    """A real openai timeout error, built without a network request."""
+    return openai.APITimeoutError.__new__(openai.APITimeoutError)
+
+
+def test_clients_have_a_time_limit_and_no_hidden_retries(monkeypatch):
+    created = []
+    monkeypatch.setattr(llm, "OpenAI", lambda **kw: created.append(kw) or None)
+    llm._client({"api_key": "k", "base_url": "u"})
+    assert created[0]["max_retries"] == 0
+    assert created[0]["timeout"] == llm.TIMEOUT_SECONDS
+
+
+def test_busy_provider_is_skipped_on_the_next_call(monkeypatch):
+    monkeypatch.setenv("FALLBACK_LLM_API_KEY", "backup")
+    sent = _fake_openai(monkeypatch, {"main": _busy_error(), "backup": _reply(content="hi")})
+    assert llm.chat([{"role": "user", "content": "x"}]) == "hi"
+    assert [k for k, _ in sent] == ["main", "backup"]
+    llm.chat([{"role": "user", "content": "x"}])
+    assert [k for k, _ in sent] == ["main", "backup", "backup"]  # main not tried again
+
+
+def test_bad_reply_does_not_cool_down_a_working_provider(monkeypatch):
+    monkeypatch.setenv("FALLBACK_LLM_API_KEY", "backup")
+    _fake_openai(monkeypatch, {"main": _reply(content="no tool"), "backup": _reply(("stop", '{"reason": "ok"}'))})
+    llm.chat_tools([{"role": "user", "content": "x"}], TOOLS)
+    assert "LLM" not in llm._cooling_until
+
+
+def test_if_every_provider_is_cooling_down_they_are_still_tried(monkeypatch):
+    monkeypatch.delenv("FALLBACK_LLM_API_KEY", raising=False)
+    sent = _fake_openai(monkeypatch, {"main": _reply(content="ok")})
+    llm._cooling_until["LLM"] = float("inf")
+    assert llm.chat([{"role": "user", "content": "x"}]) == "ok"
+    assert len(sent) == 1
