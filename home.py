@@ -9,10 +9,17 @@ from core import db, llm
 db.init_db()
 
 PICTURE = Path(__file__).parent / "assets" / "nibble_nook.svg"
+COOKIE = (Path(__file__).parent / "assets" / "nibbled_cookie.svg").read_text()
 
 left, right = st.columns([3, 2], vertical_alignment="center")
 with left:
-    st.title("🧺 Nibble Nook")
+    # A nibbled cookie next to the name (inline SVG so it stays crisp at any size)
+    st.markdown(
+        "<div style='display:flex; align-items:center; gap:14px; margin-bottom:0.4rem'>"
+        f"<div style='width:76px; flex-shrink:0'>{COOKIE}</div>"
+        "<h1 style='margin:0; padding:0'>Nibble Nook</h1></div>",
+        unsafe_allow_html=True,
+    )
     st.markdown(
         "#### Your cozy little kitchen helper 💕\n"
         "Tell me what you're craving and how much time you have. I'll find **real recipes** "

@@ -1,4 +1,4 @@
-# 🧺 Nibble Nook
+# 🍪 Nibble Nook
 
 Your cozy little kitchen helper: tell it what you're craving and how much time you have, and it finds
 real recipes on the internet that fit your allergies, diet, tastes and pantry. It remembers what you

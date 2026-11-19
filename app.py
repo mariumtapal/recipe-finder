@@ -12,7 +12,7 @@ import ui
 
 APP_NAME = "Nibble Nook"
 
-st.set_page_config(page_title=APP_NAME, page_icon="🧺")
+st.set_page_config(page_title=APP_NAME, page_icon="🍪")
 
 # The code uses Python 3.10+ syntax (e.g. `str | None`); on older Python every page
 # would crash with a confusing TypeError, so say what's wrong instead.

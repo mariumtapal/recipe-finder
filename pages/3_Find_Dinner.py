@@ -1,3 +1,5 @@
+import random
+
 import streamlit as st
 
 import ui
@@ -5,6 +7,16 @@ from core import adapt, db, ranking, recommend
 from core.models import Ingredient, Recipe
 
 db.init_db()
+
+# Shown while a search runs (one picked at random each time).
+LOADING_LINES = [
+    "🍪 Nibbling through the internet's recipe box for you…",
+    "🥄 Stirring up some tasty ideas…",
+    "🧁 Peeking into kitchens around the world…",
+    "🍳 Whisking together recipes just for you…",
+    "🫖 Brewing up something cozy…",
+]
+
 ui.page_header("🧑‍🍳", "What are you in the mood to eat?", "Tell me what you are craving and how much time you have.", "peach")
 
 st.session_state.setdefault("results", [])
@@ -35,7 +47,7 @@ def _clear_adapt_state() -> None:
 
 if submitted and request.strip():
     _clear_adapt_state()
-    with st.spinner("Searching the web and reading recipe pages (this can take up to a minute)..."):
+    with st.spinner(random.choice(LOADING_LINES)):
         try:
             result = recommend.recommend_with_notes(request.strip(), max_minutes)
             st.session_state["results"] = result.recipes

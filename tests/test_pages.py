@@ -144,7 +144,7 @@ def test_find_dinner_shows_agent_steps(monkeypatch):
 def test_home_is_the_default_page_and_named_home():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
     assert not at.exception, at.exception
-    assert any("Nibble Nook" in t.value for t in at.title)
+    assert any("Nibble Nook" in m.value and "<svg" in m.value for m in at.markdown)  # name + cookie
 
 
 @pytest.mark.parametrize("page", sorted(glob.glob(str(ROOT / "pages" / "*.py"))))
