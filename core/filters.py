@@ -78,6 +78,15 @@ ALIASES.update(
     }
 )
 
+# Words that name a KIND OF DISH, not an ingredient. In a recipe title they say what
+# was made ("Oreo Cake"), so the ingredient lines decide whether it has gluten; as an
+# ingredient line ("1 store-bought pie crust") they are still checked.
+DISH_WORDS = {
+    "cake", "cookie", "bread", "pasta", "noodle", "dumpling", "pastry", "pie crust", "roll",
+    "bun", "biscuit", "cracker", "pretzel", "stuffing", "lasagna", "lasagne", "ravioli",
+    "tortellini", "gnocchi", "pizza dough", "dough", "batter", "crouton", "wonton", "pierogi",
+}
+
 # Pork and pork products. Some (bacon, sausage...) also come in beef/turkey/vegan
 # versions; those are allowed by _excused() when the line says so.
 _PORK = [
@@ -282,7 +291,11 @@ def _excuse_patterns(term: str, r: Restriction) -> list[str]:
     if r.type == "allergy":
         free = "|".join(re.escape(w) for w in _allergy_free_words(r))
         label = rf"(?:{free})[- ]free"
-        pats.append(rf"{label}{_gap(term)}\s+{t}")  # "gluten-free all-purpose flour"
+        # The label covers the ingredient NAME after it, up to 4 words: "gluten-free Oreo
+        # sandwich cookies". It never reaches past "and"/"or"/"with"/"plus" or a comma,
+        # so "gluten-free bread and wheat flour" still counts the wheat.
+        name_words = r"(?:\s+(?!(?:and|or|with|plus|&)\b)[a-z0-9'’:/%.-]+){0,4}?"
+        pats.append(rf"{label}{name_words}\s+{t}")
         pats.append(rf"{t}\s*[(,]\s*{label}\s*(?:\)|,|$)")  # "flour (gluten-free)", "flour, gluten free"
         return pats
     diet = r.value.strip().lower()
@@ -338,8 +351,8 @@ def _has_safe_alternative(line: str, terms: list[str], r: Restriction) -> bool:
     word. "butter or margarine" stays blocked (margarine can contain dairy)."""
     if r.type == "allergy":
         free = "|".join(re.escape(w) for w in _allergy_free_words(r))
-        if re.search(rf"\(\s*(?:{free})[- ]free\b", line.lower()):
-            return True  # "pasta (gluten-free if you want the dish to be GF)"
+        if re.search(rf"\([^)]*\b(?:{free})[- ]free\b", line.lower()):
+            return True  # "pasta (gluten-free if you want)", "Oreo cookies (use gluten-free Oreos)"
     for alt in _alternatives(line):
         if _hits([alt], terms, r):
             continue
@@ -415,6 +428,8 @@ def find_conflict_details(
                     continue  # "Gluten Free Spaghetti" whose ingredient is gluten-free spaghetti
                 if r and _title_has_label(recipe.title, r):
                     continue  # "Gluten Free Lemon Chicken Pasta": the ingredient lines are still checked
+                if term in DISH_WORDS:
+                    continue  # "Oreo Cake": "cake" names the dish; its ingredient lines decide
                 conflicts.append(
                     Conflict(kind=kind, value=value, term=term, line=recipe.title, in_title_only=True)
                 )

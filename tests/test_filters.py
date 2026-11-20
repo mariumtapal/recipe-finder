@@ -449,3 +449,38 @@ def test_labelled_title_does_not_block_but_lines_are_still_checked():
 def test_other_allergy_label_in_title_does_not_excuse():
     r = make_recipe(title="Gluten-Free Peanut Noodles", lines=["200 g rice noodles"])
     assert blocked(r, profile(("allergy", "peanut")))
+
+
+# ---- a "gluten-free" label covers the whole ingredient name (brands, descriptions)
+@pytest.mark.parametrize("line", [
+    "20 gluten free oreo cookies",
+    "1 package gluten-free Oreo sandwich cookies, crushed",
+    "2 cups crushed gluten free chocolate sandwich cookies",
+    "1 cup gluten-free cookie crumbs",
+    "1 box gluten-free yellow cake mix",
+])
+def test_label_covers_brand_and_description_words(line):
+    r = make_recipe(title="Gluten Free Oreo Cake", lines=[line])
+    assert not blocked(r, profile(("allergy", "gluten")))
+
+
+@pytest.mark.parametrize("line", [
+    "gluten-free oreo cookies and graham crackers",  # the label stops at "and"
+    "1 cup gluten free oats, 1 cup wheat flour",      # ... and at a comma
+    "2 cups oreo cookies",                            # no label at all
+])
+def test_label_does_not_reach_other_ingredients(line):
+    assert blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+
+
+def test_labelled_choice_in_parentheses_is_a_reminder():
+    (c,) = filters.find_conflict_details(make_recipe(lines=["24 Oreo cookies (use gluten-free Oreos)"]),
+                                         profile(("allergy", "gluten")))
+    assert c.kind == "choose-option" and not c.hard
+
+
+def test_dish_word_in_title_is_not_a_hidden_ingredient():
+    r = make_recipe(title="Oreo Cake", lines=["2 cups gluten-free flour", "20 gluten-free oreos"])
+    assert not blocked(r, profile(("allergy", "gluten")))
+    r2 = make_recipe(title="Malt Cake", lines=["2 cups gluten-free flour"])  # malt IS an ingredient word
+    assert blocked(r2, profile(("allergy", "gluten")))
