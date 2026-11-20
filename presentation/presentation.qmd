@@ -2,74 +2,159 @@
 title: "Nibble Nook"
 subtitle: "An AI agent that finds dinner recipes you can actually eat"
 author: "Aviva Fuller and Marium Tapal"
-date: today
+date: 2026-12-07
+date-format: long
 format:
   revealjs:
+    theme: [default, nibble-nook.scss]
     slide-number: true
     preview-links: auto
     incremental: false
 ---
 
-<!--
-Render (needs Quarto, https://quarto.org/docs/get-started/):
-  quarto preview presentation/presentation.qmd   # live preview in the browser
-  quarto render presentation/presentation.qmd    # writes presentation/presentation.html
+## What is the app about?
 
-Each "## Heading" starts a new slide. Rename the placeholder titles below.
+You type a request about what you're in the mood for and a time limit. Nibble Nook:
 
-TIMING PLAN: 20 minutes of presenting, then 5 minutes of questions (separate).
-  Title slide              0.5 min    1 slide
-  Part 1 (before demo)     7 min      7 slides, about 1 min each
-  Live demo                6 min      1 slide
-  Part 2 (after demo)      6 min      6 slides, about 1 min each
-  Closing                  0.5 min    1 slide
-  Total                    20 min     16 slides
-Each slide's speaker notes (press S while presenting) show its time budget.
-Record a backup video of the demo in case the live AI or web search fails.
--->
+- brainstorms dishes that fit, then searches the web for **recipes**
+- **removes** anything that breaks your allergies or diet
+- ranks the rest by your pantry and what you like, and explains why each fits
+- can **adapt a recipe** with AI ingredient swaps, and builds shopping lists
 
-<!-- ===================== Part 1: before the demo (7 min) ===================== -->
+**AI suggests but code decides:** every allergy and diet check is plain and tested code.
 
-## 1. What is the app about?
+## How the agent works
+
+```{=html}
+<svg viewBox="0 0 1100 490" xmlns="http://www.w3.org/2000/svg"
+     style="width:100%;height:auto;font-family:Nunito,sans-serif;font-size:23px;fill:#4A3F4B">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#B58AA5"/>
+    </marker>
+  </defs>
+
+  <!-- arrows (drawn first so boxes sit on top) -->
+  <g stroke="#B58AA5" stroke-width="3" fill="none" marker-end="url(#arr)">
+    <path d="M280 70 H403"/>
+    <path d="M675 70 H798"/>
+    <path d="M935 120 V298"/>
+    <path d="M800 350 H677"/>
+    <path d="M540 300 V122"/>
+    <path d="M850 300 L662 122"/>
+    <path d="M935 400 V455 H145 V402" stroke-linejoin="round"/>
+  </g>
+
+  <!-- arrow labels, each on a cream patch so lines don't run through text -->
+  <g text-anchor="middle" style="font-size:20px;fill:#8A6A80;font-weight:600">
+    <rect x="690" y="192" width="132" height="28" fill="#FFF8F3"/><text x="756" y="213">search again</text>
+    <rect x="678" y="318" width="120" height="28" fill="#FFF8F3"/><text x="738" y="338">may ask you</text>
+    <rect x="465" y="430" width="150" height="28" fill="#FFF8F3"/><text x="540" y="451">enough recipes</text>
+  </g>
+
+  <!-- boxes: pink = AI, mint = code, peach = you -->
+  <g stroke-width="3" text-anchor="middle">
+    <rect x="10"  y="20"  width="270" height="100" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="405" y="20"  width="270" height="100" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="800" y="20"  width="270" height="100" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="800" y="300" width="270" height="100" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="405" y="300" width="270" height="100" rx="20" fill="#FFF1DC" stroke="#E5A55D"/>
+    <rect x="10"  y="300" width="270" height="100" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+  </g>
+  <g text-anchor="middle" stroke="none">
+    <text x="145" y="55">Your request:</text>
+    <text x="145" y="83">AI brainstorms dishes</text>
+    <text x="145" y="111" style="font-size:20px">and writes searches</text>
+
+    <text x="540" y="62">Search the web,</text>
+    <text x="540" y="92">read recipe pages</text>
+
+    <text x="935" y="62">Safety check</text>
+    <text x="935" y="92">plain code, not AI</text>
+
+    <text x="935" y="342">AI picks</text>
+    <text x="935" y="372">the next step</text>
+
+    <text x="540" y="342">You answer</text>
+    <text x="540" y="372" style="font-size:20px">(rare, at most once)</text>
+
+    <text x="145" y="342">Ranked, safe recipes</text>
+    <text x="145" y="372">+ why each fits</text>
+  </g>
+</svg>
+```
+
+<small>Pink = AI · Mint = code · Peach = you</small>
+
+
+## Tools we used to make the app
+
+- **Claude Code** to write and change code quickly
+- **VS Code** as the editor
+- **Free APIs:** Gemini (the LLM, with Groq/NVIDIA -- you can choose in your .env file -- as backups) and Tavily (web search)
+- **Python** with **Streamlit** (UI), **Pydantic** (validation) and **SQLite** (memory)
+- **Git/GitHub** with branches, two teammates working in parallel
+
+## Connecting the pieces to the lectures
+
+1. Why we need an agent, not a standalone LLM (Lecture 17)
+2. Prompt engineering (Lecture 18)
+3. Structured output (Lecture 19)
+4. Tools and tool calls (Lecture 19)  
+5. Decorators (Lecture 21)
+6. Human in the loop (Lecture 22)
+
+## Why we need an agent, not a standalone LLM (Lecture 17)
+
+| A standalone LLM... | Nibble Nook's fix |
+|---|---|
+| Is **stateless**: forgets between calls | Full context re-sent every call; profile, pantry and ratings in SQLite |
+| Has **static knowledge**: nothing real-time | Live web search and recipe scraping |
+| Can't **execute**: text in, text out | The LLM only chooses an action as JSON; Python runs it |
 
 ::: {.notes}
-Part 1 · about 1 min · running total 1.5 min
+Part 1 · about 1 min
+
+Lecture 19 lists what tools add to an LLM: real-time information, interaction with external systems, multi-step workflows, and fewer hallucinations because answers are anchored in fetched data. We get all four: Tavily web search (the same search tool used in the Lecture 19 notebook) and recipe scraping give real recipes instead of invented ones. Statelessness example: every agent decision is a fresh API call, so after each search round the code rebuilds everything (what was tried, found, and why recipes were dropped) in an AgentContext and sends it again. Streamlit has the same issue, so results are kept in st.session_state.
 :::
 
-## 2. Tools we used to make the app
+## Prompt engineering (Lecture 18)
 
-- Claude Code
-- VS Code
-- Free APIs
-- Git/GitHub
+Our search prompt combines several techniques:
 
-::: {.notes}
-Part 1 · about 1 min · running total 2.5 min
-:::
+- **Role prompting:** "You write web search queries that find SINGLE recipe pages"
+- **Contextual prompting (grounding):** request, time limit, restrictions, likes and dislikes from memory
+- **Step-by-step:** Step 1 brainstorm dishes, Step 2 write searches
+- **Few-shot:** "romantic date snack" gives chocolate-covered strawberries in the prompt, so the model knows what kind of answer is expected
+- **Prompt chaining:** plan, then agent decision, then fit check, then explain (one prompt each)
 
-## 3. Why we need an agent? Not a standalone LLM (lecture 17)
+## Structured output (Lecture 19)
 
-::: {.notes}
-Part 1 · about 1 min · running total 3.5 min
-:::
+Every LLM reply must be JSON that a **Pydantic model** validates before the code uses it. For example, the search prompt's output is a QueryPlan:
 
-## 4. Lecture 18 (prompt engineering)
+```python
+class QueryPlan(BaseModel):
+    ideas: list[str]    # first: the model brainstorms...
+    queries: list[str]  # ...before it writes queries
+```
 
-::: {.notes}
-Part 1 · about 1 min · running total 4.5 min
-:::
+`chat_json()` puts the schema in the prompt, validates the reply, and **retries once** with the error message.
 
-## 5. Structured Output (Lecture 19)
+A malformed answer fails loudly instead of slipping into the app.
 
-::: {.notes}
-Part 1 · about 1 min · running total 5.5 min
-:::
 
-## 6. Tools and tool calls (Lecture 19)
+## Tools and tool calls (Lecture 19)
 
-::: {.notes}
-Part 1 · about 1 min · running total 6.5 min
-:::
+The agent uses **tool calling** and must call exactly one tool each round:
+
+| Tool | What it does |
+|---|---|
+| `search_recipes(query, reason)` | one more web search |
+| `stop(reason)` | end and show results |
+| `ask_user(question, options, reason)` | pause and ask you (once per search) |
+
+The scraper and safety check  **always run in code**; the AI never chooses them.
+
 
 ## 7. Decorators (Lecture 21)
 
@@ -172,3 +257,23 @@ Part 2 · about 1 min · running total 19.5 min
 ::: {.notes}
 Closing · 0.5 min · running total 20 min. Then 5 minutes of questions.
 :::
+
+
+
+<!--
+Render (needs Quarto, https://quarto.org/docs/get-started/):
+  quarto preview presentation/presentation.qmd   # live preview in the browser
+  quarto render presentation/presentation.qmd    # writes presentation/presentation.html
+
+Each "## Heading" starts a new slide. Rename the placeholder titles below.
+
+TIMING PLAN: 20 minutes of presenting, then 5 minutes of questions (separate).
+  Title slide              0.5 min    1 slide
+  Part 1 (before demo)     7 min      7 slides, about 1 min each
+  Live demo                6 min      1 slide
+  Part 2 (after demo)      6 min      6 slides, about 1 min each
+  Closing                  0.5 min    1 slide
+  Total                    20 min     16 slides
+Each slide's speaker notes (press S while presenting) show its time budget.
+Record a backup video of the demo in case the live AI or web search fails.
+-->

@@ -1,0 +1,61 @@
+/*-- scss:defaults --*/
+// Same palette as .streamlit/config.toml so the deck matches the app.
+@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap");
+
+$rose: #E68AAE;
+$cream: #FFF8F3;
+$blush: #FDE8EF;
+$blush-border: #F3D6E1;
+$mint: #E8F4EE;
+$mint-deep: #D7EEE3;
+$plum: #4A3F4B;
+
+$body-bg: $cream;
+$body-color: $plum;
+$link-color: $rose;
+$link-color-hover: darken($rose, 12%);
+$selection-bg: $blush;
+$selection-color: $plum;
+
+$font-family-sans-serif: "Nunito", "Avenir Next", "Helvetica Neue", sans-serif;
+$presentation-heading-font: "Fredoka", "Nunito", "Avenir Next Rounded", sans-serif;
+$presentation-heading-color: $plum;
+$presentation-heading-font-weight: 600;
+$presentation-font-size-root: 36px;
+$presentation-title-slide-text-align: center;
+$code-block-bg: $mint;
+$code-block-border-color: $mint-deep;
+
+/*-- scss:rules --*/
+.reveal h2 {
+  border-bottom: 4px dotted $blush-border;
+  padding-bottom: 0.15em;
+  margin-bottom: 0.5em;
+}
+
+// Title slide: plain cream like the rest, no box.
+#title-slide .subtitle { font-style: italic; }
+
+.reveal ul > li::marker { color: $rose; }
+.reveal strong { color: $plum; }
+
+.reveal table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid $blush-border;
+  font-size: 0.8em;
+}
+.reveal table th { background: $mint; color: $plum; border-bottom: 2px solid $mint-deep; }
+.reveal table td { background: #fff; border-bottom: 1px solid $blush-border; }
+
+.reveal pre {
+  border: 2px solid $mint-deep;
+  border-radius: 16px;
+  box-shadow: none;
+}
+.reveal code { color: $plum; }
+
+.reveal .slide-number { background: transparent; color: $rose; }
+.reveal .progress { color: $rose; }
