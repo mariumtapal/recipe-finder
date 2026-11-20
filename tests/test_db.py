@@ -79,3 +79,15 @@ def test_shopping_list_flow():
     assert len(db.list_shopping_items()) == 1
     db.clear_shopping_list()
     assert db.list_shopping_items() == []
+
+
+def test_save_without_rating_then_rate_then_remove():
+    r = make_recipe(title="Oreo Cake", url="https://x.test/oreo")
+    db.save_recipe_to_favorites(r, notes="Saved as is.")
+    (saved,) = db.list_saved_unrated()
+    assert saved.title == "Oreo Cake" and saved.rating == 0 and saved.notes == "Saved as is."
+    db.add_rating(r, 4)
+    assert db.list_saved_unrated() == []  # rated now: shown with its stars instead
+    assert [f.title for f in db.list_rated_recipes()] == ["Oreo Cake"]
+    db.remove_rating(r.url)
+    assert db.list_rated_recipes() == [] and db.list_saved_unrated() == []

@@ -69,6 +69,14 @@ class RecipeDB(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_now)
 
 
+class SavedRecipeDB(SQLModel, table=True):
+    """A recipe saved to Favorites without (or before) rating it."""
+    __table_args__ = _REDEFINE_OK
+    recipe_id: int = Field(foreign_key="recipedb.id", primary_key=True)
+    notes: str | None = None  # e.g. an AI-adapted recipe's swaps and cooking notes
+    saved_at: datetime = Field(default_factory=_now)
+
+
 class RatingDB(SQLModel, table=True):
     __table_args__ = _REDEFINE_OK
     id: int | None = Field(default=None, primary_key=True)
@@ -264,8 +272,8 @@ def add_rating(recipe: Recipe, rating: int, notes: str | None = None) -> None:
 
 
 def remove_rating(url: str) -> None:
-    """Un-rate a recipe so it leaves Favorites. The recipe row is kept (shopping
-    items and category picks may point at it); only the rating is deleted."""
+    """Remove a recipe from Favorites: its rating and its "saved" mark. The recipe row
+    is kept (shopping items and category picks may point at it)."""
     with Session(get_engine()) as s:
         rec = s.exec(select(RecipeDB).where(RecipeDB.url == url)).first()
         if rec is None:
@@ -273,7 +281,39 @@ def remove_rating(url: str) -> None:
         row = s.exec(select(RatingDB).where(RatingDB.recipe_id == rec.id)).first()
         if row:
             s.delete(row)
-            s.commit()
+        saved = s.get(SavedRecipeDB, rec.id)
+        if saved:
+            s.delete(saved)
+        s.commit()
+
+
+def save_recipe_to_favorites(recipe: Recipe, notes: str | None = None) -> None:
+    """Keep a recipe in Favorites without rating it (the user can rate it later)."""
+    stored = save_recipe(recipe)
+    with Session(get_engine()) as s:
+        row = s.get(SavedRecipeDB, stored.id)
+        if row is None:
+            row = SavedRecipeDB(recipe_id=stored.id)
+        if notes:
+            row.notes = notes
+        s.add(row)
+        s.commit()
+
+
+def list_saved_unrated() -> list[RatedRecipe]:
+    """Saved recipes that have no rating yet (shown with rating 0: "not rated yet")."""
+    with Session(get_engine()) as s:
+        rated_ids = set(s.exec(select(RatingDB.recipe_id)).all())
+        pairs = s.exec(
+            select(SavedRecipeDB, RecipeDB)
+            .where(SavedRecipeDB.recipe_id == RecipeDB.id)
+            .order_by(SavedRecipeDB.saved_at.desc())
+        ).all()
+        return [
+            RatedRecipe(**_row_to_recipe(rec).model_dump(), rating=0, notes=sv.notes, rated_at=sv.saved_at)
+            for sv, rec in pairs
+            if rec.id not in rated_ids
+        ]
 
 
 def list_rated_recipes(min_rating: int = 1) -> list[RatedRecipe]:

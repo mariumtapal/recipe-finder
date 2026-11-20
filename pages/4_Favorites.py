@@ -6,11 +6,16 @@ from core.categorize import CATEGORIES, auto_category
 import ui
 
 db.init_db()
-ui.page_header("⭐", "Favorites", "Every recipe you've rated.", "butter")
+ui.page_header("⭐", "Favorites", "Every recipe you've rated or saved.", "butter")
 
-favorites = db.list_rated_recipes()
+# Rated and saved-but-unrated (rating 0) together, newest first.
+favorites = sorted(
+    db.list_rated_recipes() + db.list_saved_unrated(),
+    key=lambda f: f.rated_at.timestamp() if f.rated_at else 0,
+    reverse=True,
+)
 if not favorites:
-    st.info("Nothing here yet. Rate a recipe on the Find Recipe page.")
+    st.info("Nothing here yet. Rate or save a recipe on the Find Recipe page.")
 
 overrides = db.get_category_overrides()
 
@@ -36,12 +41,17 @@ elif sort_by == "Lowest rated":
 for fav in favorites:
     with st.container(border=True):
         st.subheader(fav.title)
-        bits = [f"{'⭐' * fav.rating} ({fav.rating}/5)"]
+        bits = [f"{'⭐' * fav.rating} ({fav.rating}/5)" if fav.rating else "💾 Saved, not rated yet"]
         if fav.total_minutes:
             bits.append(f"⏱ {fav.total_minutes} min")
         if fav.source_site:
             bits.append(fav.source_site)
         st.caption(" · ".join(bits))
+        if not fav.rating:  # saved without a rating: rate it after cooking
+            stars = st.feedback("stars", key=f"rate_{fav.url}")
+            if stars is not None:
+                db.add_rating(fav, stars + 1, notes=fav.notes)
+                st.rerun()
         cat = category_of(fav)
         new_cat = st.selectbox(
             "Category", CATEGORIES, index=CATEGORIES.index(cat) if cat in CATEGORIES else 0,
@@ -50,8 +60,8 @@ for fav in favorites:
         if new_cat != cat:
             db.set_category(fav.url, new_cat)
             st.rerun()
-        if fav.notes:  # e.g. an AI-adapted recipe's swaps and cooking notes
-            with st.expander("🤖 AI swaps and cooking notes"):
+        if fav.notes:  # an AI-adapted recipe's swaps and cooking notes, or why it was saved as is
+            with st.expander("📝 Notes"):
                 for line in fav.notes.splitlines():
                     st.write(line)
         with st.expander("Ingredients"):

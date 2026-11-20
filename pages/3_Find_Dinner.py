@@ -4,7 +4,7 @@ import streamlit as st
 
 import ui
 from core import adapt, db, ranking, recommend
-from core.models import FAVORITE_THRESHOLD, Recipe
+from core.models import Recipe
 
 db.init_db()
 
@@ -122,6 +122,18 @@ def _option_label(option: adapt.SwapOption) -> str:
     return f"{option.ingredient} — {option.note}" if option.note else option.ingredient
 
 
+def _save_button(recipe: Recipe, key: str, notes: str | None = None, label: str = "💾 Save to Favorites") -> None:
+    """Save a recipe to Favorites without rating it (it can be rated later)."""
+    saved = st.session_state.setdefault("saved_urls", set())
+    if recipe.url in saved:
+        st.caption("✅ Saved to Favorites")
+    elif st.button(label, key=f"save_{key}"):
+        db.save_recipe_to_favorites(recipe, notes)
+        saved.add(recipe.url)
+        st.toast(f"Saved '{recipe.title}' to Favorites 💾")
+        st.rerun()
+
+
 def _show_card(card: adapt.AdaptedRecipe, key: str) -> None:
     if card.blocked:
         st.error("The AI's version still doesn't fit, so it's blocked:\n\n- " + "\n- ".join(card.still_conflicts))
@@ -141,15 +153,16 @@ def _show_card(card: adapt.AdaptedRecipe, key: str) -> None:
     adapted = card.as_recipe()  # its own recipe, so it can be rated and saved
     c1, c2 = st.columns(2)
     with c1:
-        st.caption("Rate it after cooking (4–5 stars saves it to Favorites):")
+        _save_button(adapted, f"adapted_{key}", notes=card.notes_text() or None,
+                     label="💾 Save this version to Favorites")
+        st.caption("Or rate it (saves it too):")
         stars = st.feedback("stars", key=f"adapt_stars_{key}")
         if stars is not None:
             rating = stars + 1
             if st.session_state["saved_ratings"].get(adapted.url) != rating:
                 db.add_rating(adapted, rating, notes=card.notes_text() or None)
                 st.session_state["saved_ratings"][adapted.url] = rating
-                if rating >= FAVORITE_THRESHOLD:
-                    st.toast(f"Saved '{adapted.title}' to Favorites ⭐")
+                st.toast(f"Saved '{adapted.title}' to Favorites ({'⭐' * rating})")
     with c2:
         _, need = ranking.split_by_pantry(adapted, pantry)
         if need and st.button("Add missing to shopping list", key=f"adapt_shop_{key}"):
@@ -247,6 +260,7 @@ for i, recipe in enumerate(st.session_state["results"]):
                         st.session_state["saved_ratings"][recipe.url] = rating
                         st.toast(f"Saved '{recipe.title}' to Favorites ({'⭐' * rating})")
             with c2:
+                _save_button(recipe, f"main_{i}")
                 if need and st.button("Add missing to shopping list", key=f"shop_{i}"):
                     for ing in need:
                         db.add_shopping_item(ing.name or ing.raw, ing.quantity, ing.unit, recipe.url)
@@ -270,6 +284,11 @@ if st.session_state["show_adaptable"] and st.session_state["adaptable"]:
             st.markdown(f"**{recipe.title}**  \n⏱ {recipe.total_minutes} min · {recipe.source_site or ''}")
             st.caption("Doesn't fit because: " + "; ".join(dict.fromkeys(c.message for c in item.conflicts)))
             st.link_button("Open original recipe", recipe.url)
+            _save_button(
+                recipe, f"asis_{j}", label="💾 Save as is (no changes)",
+                notes="Saved as is. Doesn't fit your profile as written: "
+                + "; ".join(dict.fromkeys(c.message for c in item.conflicts)),
+            )
             with st.expander("Adapt with AI"):
                 _adapt_panel(recipe, key=str(j))
 elif st.session_state["show_adaptable"] and submitted:

@@ -193,3 +193,45 @@ def test_favorites_show_ai_notes_for_adapted_recipes():
     assert not at.exception, at.exception
     assert any("Tacos (adapted)" == s.value for s in at.subheader)
     assert any("Beef -> beans" in m.value for m in at.markdown)
+
+
+def _find_page_with(monkeypatch, result, **state):
+    from core import recommend
+
+    monkeypatch.setattr(recommend, "recommend_with_notes", lambda *a, **k: result)
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    at.switch_page("pages/3_Find_Dinner.py").run()
+    for k, v in state.items():
+        at.session_state[k] = v
+    at.text_input[0].input("cake")
+    at.button[0].click().run()
+    return at
+
+
+def test_save_buttons_are_offered_for_adapted_and_as_is_recipes(monkeypatch):
+    from core import adapt, recommend
+    from core.filters import Conflict
+
+    original = make_recipe("Oreo Cake", 30, ["2 cups flour"], "https://x.test/oreo")
+    item = recommend.AdaptableRecipe(recipe=original, conflicts=[
+        Conflict(kind="allergy", value="gluten", term="flour", line="2 cups flour")])
+    card = adapt.AdaptedRecipe(title="Oreo Cake (adapted)", url=original.url,
+                               ingredients=["2 cups gluten-free flour"], changes=["Flour -> gluten-free flour"])
+    at = _find_page_with(monkeypatch, recommend.RecommendResult(adaptable=[item]), show_adaptable=True)
+    at.session_state["show_adaptable"] = True
+    at.session_state["card_0"] = card
+    at.run()
+    assert not at.exception, at.exception
+    # AppTest can't click buttons while a star-rating widget is unset, so check the
+    # buttons are offered here; saving itself is tested in test_db.py.
+    assert at.button(key="save_asis_0").label == "💾 Save as is (no changes)"
+    assert at.button(key="save_adapted_0").label == "💾 Save this version to Favorites"
+
+
+def test_favorites_lists_saved_unrated_recipes():
+    db.save_recipe_to_favorites(make_recipe("Brownies", 30, ["1 egg"], "https://x.test/b"))
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    at.switch_page("pages/4_Favorites.py").run()
+    assert not at.exception, at.exception
+    assert any("Brownies" == s.value for s in at.subheader)
+    assert any("Saved, not rated yet" in c.value for c in at.caption)
