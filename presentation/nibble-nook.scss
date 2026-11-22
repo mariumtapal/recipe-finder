@@ -59,3 +59,53 @@ $code-block-border-color: $mint-deep;
 
 .reveal .slide-number { background: transparent; color: $rose; }
 .reveal .progress { color: $rose; }
+
+// Placeholder box for a screenshot still to be added (see presentation.qmd).
+.reveal .shot {
+  border: 3px dashed $blush-border;
+  border-radius: 16px;
+  background: #fff;
+  min-height: 340px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.6em;
+  color: #8A6A80;
+  padding: 0.5em;
+}
+.reveal .shot.shot-short { min-height: 170px; margin-top: 0.4em; }
+
+// Demo slide: the demo user's profile card.
+.reveal .profile-card {
+  display: flex;
+  gap: 1.2em;
+  align-items: center;
+  background: #fff;
+  border: 3px solid $blush-border;
+  border-radius: 28px;
+  padding: 1.2em 1.3em;
+  margin-top: 0.6em;
+}
+.reveal .profile-who { flex: 0 0 280px; text-align: center; }
+.reveal .profile-who svg { width: 260px; height: 260px; }
+.reveal .profile-name {
+  font-family: $presentation-heading-font;
+  font-weight: 600;
+  font-size: 0.9em;
+  margin-top: 0.2em;
+}
+.reveal .profile-lists { flex: 1; display: flex; flex-direction: column; gap: 0.7em; }
+.reveal .profile-row { display: flex; align-items: flex-start; gap: 0.5em; }
+.reveal .profile-label { flex: 0 0 6.2em; white-space: nowrap; font-weight: 700; font-size: 0.85em; padding-top: 0.25em; }
+.reveal .chips { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.reveal .chip {
+  font-size: 0.78em;
+  padding: 0.15em 0.75em;
+  border-radius: 999px;
+  background: #F3EDFB;
+  border: 2px solid #D9CBEF;
+}
+.reveal .chip-allergy { background: $blush; border-color: $rose; font-weight: 700; }
+.reveal .chip-like { background: $mint-deep; border-color: #6BAF8D; }
+.reveal .chip-dislike { background: #FFF1DC; border-color: #E5A55D; }

@@ -102,7 +102,8 @@ You type a request about what you're in the mood for and a time limit. Nibble No
 3. Structured output (Lecture 19)
 4. Tools and tool calls (Lecture 19)  
 5. Decorators (Lecture 21)
-6. Human in the loop (Lecture 22)
+6. ReAct framework (Lectures 21–22)
+7. Human in the loop (Lecture 22)
 
 ## Why we need an agent, not a standalone LLM (Lecture 17)
 
@@ -156,73 +157,290 @@ The agent uses **tool calling** and must call exactly one tool each round:
 The scraper and safety check  **always run in code**; the AI never chooses them.
 
 
-## 7. Decorators (Lecture 21)
+## Decorators (Lecture 21)
 
-Review: Python decorators are used to midify or extend the behavior of functions and classes 
-without changing their original sourse code (Lecture 21). 
+A **decorator** wraps a function to change or extend what it does, without editing its code.
 
-An example of the use of decorators in our code is in teh test_filters.py file. This code is used to test whether
-recipies that don't meet dietary restrictions will be caught. Our code doesn't rely on AI to make these dicisions
-becasue AI can halucinate and allergy and dietry restrictions can be serious. However, we discovered that this caused some issues
-with search results. A recipie that contained "gluten free flour" would get flagged for "contains gluten" because of the word flour. 
-The decorator, @pytest.mark.parametrize, helped fix this issue. 
-This decorator allows us to run a test function multiple time with different test imputs. 
+- Our allergy and diet checks are **plain code, not AI**: AI can hallucinate, and allergies are serious.
+- Problem: "gluten-free flour" was blocked because of the word *flour*. We fixed the rules in `core/filters.py`.
+- **`@pytest.mark.parametrize`** runs one test on many inputs, so we can check every way a recipe writes "gluten-free" at once.
 
-## Decorators Continute
-Here is an example:
-We first imput different ways gluten free flour can be written into our decorator function and put it directly above the function we are "decorating"
-@pytest.mark.parametrize(
-    "line",
-    [
-        "1 cup oat flour",  # oats are often cross-contaminated: needs a label
-        "gluten-free bread and wheat flour",  # the wheat is not excused
-        "1 cup almond flour and 1 cup all-purpose flour",
-        "1 cup buckwheat flour mixed with wheat flour",
-    ],
-)
-def test_gluten_still_blocked_when_not_clearly_free(line):
-    assert blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+## Decorators: an example
 
-Now the function will be able to test each type of flour and see if it gets blocked for not being gluten free.
-This test now passes and the agent can distinguish between types of gluten and gluten-free flours. 
+```{.python code-line-numbers="false"}
+@pytest.mark.parametrize("line", [
+    "2 cups gluten-free all-purpose flour",
+    "1 cup flour (gluten-free)",
+    "1 cup flour, gluten free",
+])
+def test_gluten_free_labels_in_real_world_formats(line):
+    assert not blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
+```
+
+```{=html}
+<svg viewBox="0 0 1100 230" xmlns="http://www.w3.org/2000/svg"
+     style="width:100%;height:auto;font-family:Nunito,sans-serif;font-size:23px;fill:#4A3F4B">
+  <defs>
+    <marker id="arr-dec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#B58AA5"/>
+    </marker>
+  </defs>
+  <g stroke="#B58AA5" stroke-width="3" fill="none" marker-end="url(#arr-dec)">
+    <path d="M360 40 L438 100"/>
+    <path d="M360 115 H438"/>
+    <path d="M360 190 L438 130"/>
+    <path d="M700 115 H778"/>
+  </g>
+  <g stroke-width="3" fill="#D7EEE3" stroke="#6BAF8D">
+    <rect x="10" y="10"  width="350" height="60" rx="16"/>
+    <rect x="10" y="85"  width="350" height="60" rx="16"/>
+    <rect x="10" y="160" width="350" height="60" rx="16"/>
+    <rect x="440" y="55" width="260" height="120" rx="20"/>
+    <rect x="780" y="55" width="310" height="120" rx="20"/>
+  </g>
+  <g text-anchor="middle" style="font-size:20px">
+    <text x="185" y="47">gluten-free all-purpose flour</text>
+    <text x="185" y="122">flour (gluten-free)</text>
+    <text x="185" y="197">flour, gluten free</text>
+  </g>
+  <g text-anchor="middle">
+    <text x="570" y="105">one test</text>
+    <text x="570" y="137">function</text>
+    <text x="935" y="105">3 separate tests:</text>
+    <text x="935" y="137">each "not blocked"</text>
+  </g>
+</svg>
+```
+
+<small>We also test the opposite: plain wheat flour must still be blocked.</small>
+
 ::: {.notes}
 Part 1 · about 1 min · running total 7.5 min
 :::
-## ReAct Framework
-Our AI agent uses the ReAct Framework. The app gives the user the option of seeing the agent's "train of thought" with the button "how the agent searched"
-Human imput tool call
-(Show picture!)
 
-(Add a visual for this!)
+## ReAct framework (Lectures 21–22)
 
-## 8. Human in the loop (Lecture 22)
-Human in the loop (or HITL) is a big part of our AI agent. If the agent finds recipes that don't exactly fit the user's 
-preferences and dietary restrictions, it will give the user an option of making an AI swap. If the user selects that they want an AI swap,
-the agent will provide them with a few replacement options for the unexceptable ingredients. After the user selects one,
-the recipe ingrediant list will be updated. 
-(Show picture)
+Our agent follows the **Reason → Act → Observe** loop:
 
-The agent can also ask for user input if it's having a hard time finding recipes. 
+```{=html}
+<svg viewBox="0 0 1100 480" xmlns="http://www.w3.org/2000/svg"
+     style="width:100%;height:auto;font-family:Nunito,sans-serif;font-size:23px;fill:#4A3F4B">
+  <defs>
+    <marker id="arr-react" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#B58AA5"/>
+    </marker>
+  </defs>
+
+  <!-- the loop, then the human branch -->
+  <g stroke="#B58AA5" stroke-width="3" fill="none" marker-end="url(#arr-react)">
+    <path d="M720 95 L860 238"/>
+    <path d="M720 305 H382"/>
+    <path d="M220 248 L378 98"/>
+    <path d="M890 362 V430 H702"/>
+    <path d="M400 430 H220 V364" stroke-linejoin="round"/>
+  </g>
+  <g text-anchor="middle" style="font-size:20px;fill:#8A6A80;font-weight:600">
+    <text x="550" y="200">repeat until enough recipes</text>
+    <text x="550" y="228">(at most 3 searches)</text>
+    <rect x="765" y="417" width="100" height="28" fill="#FFF8F3"/><text x="815" y="438">ask_user</text>
+    <rect x="245" y="417" width="130" height="28" fill="#FFF8F3"/><text x="310" y="438">your answer</text>
+  </g>
+
+  <!-- boxes: pink = AI, mint = code, peach = you -->
+  <g stroke-width="3" text-anchor="middle">
+    <rect x="380" y="10"  width="340" height="110" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="720" y="250" width="340" height="110" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="40"  y="250" width="340" height="110" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="400" y="390" width="300" height="80"  rx="20" fill="#FFF1DC" stroke="#E5A55D"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="550" y="55" style="font-weight:700">1. Reason</text>
+    <text x="550" y="88" style="font-size:20px">AI explains what to try next</text>
+    <text x="890" y="295" style="font-weight:700">2. Act</text>
+    <text x="890" y="328" style="font-size:20px">calls one tool: search, ask, or stop</text>
+    <text x="210" y="295" style="font-weight:700">3. Observe</text>
+    <text x="210" y="328" style="font-size:20px">code searches, checks, reports back</text>
+    <text x="550" y="438">You</text>
+  </g>
+</svg>
+```
+
+<small>Pink = AI · Mint = code · Peach = you. Asking you is a tool call inside the loop; your answer becomes an observation (Lecture 22).</small>
+
+## ReAct in the app
+
+![](images/agent-steps.png){height=560px fig-align="center" fig-alt="The agent's steps for lemon chicken: ideas, a search, a question about cooking time, the answer 45 minutes, two more searches with reasons, then stopping after 3 searches"}
+
+## Human in the loop (Lecture 22)
+
+Human in the loop (HITL) is a big part of our AI agent:
+
+- If the agent finds recipes that don't exactly fit your preferences and dietary restrictions, it gives you the option of an **AI swap**.
+- If you choose an AI swap, the agent gives you a few **replacement options** for the unacceptable ingredients.
+- After you select one, the recipe's **ingredient list is updated**.
+
+```{=html}
+<svg viewBox="0 0 1100 150" xmlns="http://www.w3.org/2000/svg"
+     style="width:100%;height:auto;font-family:Nunito,sans-serif;font-size:22px;fill:#4A3F4B">
+  <defs>
+    <marker id="arr-hitl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#B58AA5"/>
+    </marker>
+  </defs>
+  <g stroke="#B58AA5" stroke-width="3" fill="none" marker-end="url(#arr-hitl)">
+    <path d="M250 75 H288"/>
+    <path d="M530 75 H568"/>
+    <path d="M810 75 H848"/>
+  </g>
+  <g stroke-width="3">
+    <rect x="10"  y="15" width="240" height="120" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="290" y="15" width="240" height="120" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="570" y="15" width="240" height="120" rx="20" fill="#FFF1DC" stroke="#E5A55D"/>
+    <rect x="850" y="15" width="240" height="120" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="130" y="68">Recipe doesn't</text>
+    <text x="130" y="98">fit your profile</text>
+    <text x="410" y="68">AI suggests</text>
+    <text x="410" y="98">replacements</text>
+    <text x="690" y="68">You pick</text>
+    <text x="690" y="98">one</text>
+    <text x="970" y="68">Updated</text>
+    <text x="970" y="98">ingredient list</text>
+  </g>
+</svg>
+```
+
+<small>Pink = AI · Mint = code · Peach = you</small>
+
 ::: {.notes}
 Part 2 · about 1 min · running total 15.5 min
 :::
 
+## Human in the loop: AI swaps in the app
+
+:::: {.columns}
+
+::: {.column width="42%"}
+Example: a gluten allergy.
+
+- The **code** says why the recipe doesn't fit: *flour* and *bread*.
+- The **AI** suggests replacements for each one, plus "Leave it out". 
+- **You** pick, then press "Make adapted version".
+:::
+
+::: {.column width="58%"}
+![](images/swap-options.webp){height=560px fig-alt="Swap options for an Egyptian fried fish sandwich: replacements for all-purpose flour and pita bread"}
+:::
+
+::::
+
+## Human in the loop: the agent asks
+
+:::: {.columns}
+
+::: {.column width="42%"}
+When it's having a hard time finding recipes, the agent can ask you. Here: lemon chicken in 20 minutes.
+
+```{=html}
+<svg viewBox="0 0 300 420" xmlns="http://www.w3.org/2000/svg"
+     style="width:60%;height:auto;font-family:Nunito,sans-serif;font-size:22px;fill:#4A3F4B">
+  <defs>
+    <marker id="arr-ask" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#B58AA5"/>
+    </marker>
+  </defs>
+  <g stroke="#B58AA5" stroke-width="3" fill="none" marker-end="url(#arr-ask)">
+    <path d="M150 85 V108"/>
+    <path d="M150 195 V218"/>
+    <path d="M150 305 V328"/>
+  </g>
+  <g stroke-width="3">
+    <rect x="10" y="5"   width="280" height="80" rx="18" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="10" y="110" width="280" height="85" rx="18" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="10" y="220" width="280" height="85" rx="18" fill="#FFF1DC" stroke="#E5A55D"/>
+    <rect x="10" y="330" width="280" height="85" rx="18" fill="#FDE8EF" stroke="#E68AAE"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="150" y="40">Hard time</text>
+    <text x="150" y="68">finding recipes</text>
+    <text x="150" y="147">Agent asks</text>
+    <text x="150" y="175">you a question</text>
+    <text x="150" y="270">You answer</text>
+    <text x="150" y="367">Agent keeps</text>
+    <text x="150" y="395">searching</text>
+  </g>
+</svg>
+```
+
+<small>Pink = AI · Peach = you</small>
+:::
+
+::: {.column width="58%"}
+![](images/question-card.png){width=100% fig-alt="The agent asks whether a longer cooking time is okay for lemon chicken, with buttons for 30 minutes, 45 minutes, or keeping 20"}
+:::
+
+::::
+
 <!-- ============================ Live demo (6 min) ============================ -->
 
-## 9. Demo
-We're going to do a demo for the following: 
-Dietary restrictions: Vegetarian
-Add some things to pantry
-Allergies: peanuts, soy, onions
-Dislikes: spicy food
-Search for recipe: Thanksgiving main dishes
-add some things to shopping list and rate
-Save the recpie and then search again
-and add the things to the shopping list
-or do something cute like: snacks for finals studying
+## Demo
+
+```{=html}
+<div class="profile-card">
+  <div class="profile-who">
+    <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Picture of our demo user">
+      <circle cx="100" cy="100" r="96" fill="#FDE8EF" stroke="#E68AAE" stroke-width="5"/>
+      <clipPath id="avatar-clip"><circle cx="100" cy="100" r="93"/></clipPath>
+      <g clip-path="url(#avatar-clip)">
+        <!-- shoulders and shirt -->
+        <path d="M30 200 Q30 140 100 138 Q170 140 170 200 Z" fill="#D7EEE3" stroke="#6BAF8D" stroke-width="4"/>
+        <!-- neck -->
+        <rect x="86" y="116" width="28" height="26" rx="10" fill="#F6D2BE"/>
+        <!-- hair behind the face -->
+        <path d="M52 92 Q48 40 100 36 Q152 40 148 92 L150 128 Q138 118 136 100 L64 100 Q62 118 50 128 Z" fill="#8A5A44"/>
+        <!-- face -->
+        <circle cx="100" cy="88" r="38" fill="#FBE0D0"/>
+        <!-- bangs -->
+        <path d="M62 82 Q66 48 100 48 Q134 48 138 82 Q118 66 100 70 Q82 66 62 82 Z" fill="#8A5A44"/>
+        <!-- eyes, cheeks, smile -->
+        <circle cx="86" cy="90" r="4" fill="#4A3F4B"/>
+        <circle cx="114" cy="90" r="4" fill="#4A3F4B"/>
+        <ellipse cx="78" cy="102" rx="7" ry="4.5" fill="#F4A6BF" opacity="0.8"/>
+        <ellipse cx="122" cy="102" rx="7" ry="4.5" fill="#F4A6BF" opacity="0.8"/>
+        <path d="M90 106 Q100 115 110 106" stroke="#4A3F4B" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <div class="profile-name">Our demo user</div>
+  </div>
+
+  <div class="profile-lists">
+    <div class="profile-row">
+      <div class="profile-label">🚫 Allergies</div>
+      <div class="chips"><span class="chip chip-allergy">nuts</span></div>
+    </div>
+    <div class="profile-row">
+      <div class="profile-label">💚 Likes</div>
+      <div class="chips"><span class="chip chip-like">potatoes</span><span class="chip chip-like">cake</span><span class="chip chip-like">cheese</span></div>
+    </div>
+    <div class="profile-row">
+      <div class="profile-label">🙅 Dislikes</div>
+      <div class="chips"><span class="chip chip-dislike">cinnamon</span><span class="chip chip-dislike">nutmeg</span></div>
+    </div>
+    <div class="profile-row">
+      <div class="profile-label">🥫 Pantry</div>
+      <div class="chips">
+        <span class="chip">oats</span><span class="chip">flour</span><span class="chip">eggs</span><span class="chip">sugar</span><span class="chip">maple syrup</span><span class="chip">strawberries</span><span class="chip">apples</span><span class="chip">bananas</span><span class="chip">yogurt</span>
+      </div>
+    </div>
+  </div>
+</div>
+```
 
 ::: {.notes}
 Live demo · 6 min · running total 13.5 min. Backup: switch to the recorded video if anything fails.
+
+Earlier demo ideas: search for a recipe (e.g. "Thanksgiving main dishes" or "snacks for finals studying"), add things to the shopping list, rate and save a recipe, then search again.
 :::
 
 <!-- ===================== Part 2: after the demo (6 min) ====================== -->
