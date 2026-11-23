@@ -109,3 +109,6 @@ $code-block-border-color: $mint-deep;
 .reveal .chip-allergy { background: $blush; border-color: $rose; font-weight: 700; }
 .reveal .chip-like { background: $mint-deep; border-color: #6BAF8D; }
 .reveal .chip-dislike { background: #FFF1DC; border-color: #E5A55D; }
+
+// A slide with no title (the closing "Questions?" slide): hide the empty heading and its dotted line.
+.reveal .no-title h2 { display: none; }

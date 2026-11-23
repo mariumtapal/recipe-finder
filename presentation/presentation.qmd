@@ -1,7 +1,7 @@
 ---
 title: "Nibble Nook"
 subtitle: "An AI agent that finds dinner recipes you can actually eat"
-author: "Aviva Fuller and Marium Tapal"
+author: "Aviva (Friedman) Fuller and Marium Tapal"
 date: 2026-12-07
 date-format: long
 format:
@@ -445,24 +445,29 @@ Earlier demo ideas: search for a recipe (e.g. "Thanksgiving main dishes" or "sna
 
 <!-- ===================== Part 2: after the demo (6 min) ====================== -->
 
-## 10. Process of fixing it
-The proccess of getting the AI agent running properly was a result of trial and error. With using Claude Code, we
-could make changes fast, but Claude could not anticipate what things would go wrong when we tried to use the agent. For example, 
-when we first started searching for recipies, a search result would give 5 recipies that were all the same type. For example,
-when we tried searching for "chocolate dessert" we got 5 mug cake recipes. Now the issue is fixed and the agent isn't allowed to 
-give the user more than two recipes that are too similar. 
+## Coding and troubleshooting the agent
+
+Getting the AI agent running properly was a process of **trial and error**:
+
+- With **Claude Code**, we could make changes fast...
+- ...but Claude couldn't anticipate what would go wrong until we **actually used the agent**.
+
+**Example:** when we first searched for recipes, all 5 results were often the same kind of dish.
+
+- Searching **"chocolate dessert"** gave us **5 mug cake recipes**.
+- **Fixed:** the agent now never gives more than **one** recipe of the same kind of dish.
+
 ::: {.notes}
 Part 2 · about 1 min · running total 14.5 min
 :::
 
-## 11. Next steps
-While our AI agent is working well so far, there are many ways it can be improved: 
-MCPs
-A Model Context Protocol (MCP) connects AI agents to external tools, data sources and services (Lecture 20)
-Multimodal - imputting shopping lists so it can track what's in our pantry
-Stress testing on harder recipes
-- MCPs (Lecture 20)
-- Hosting?
+## Next steps
+
+While our AI agent is working well so far, there are many ways it can be improved:
+
+- **Using Model Context Protocol (MCP):** this could allow the agent to access tools that check a user's calendar to see how much time they have to make meals, or put the generated shopping list into the notes app on a user's phone.
+- **Making the agent multimodal:** users could input pictures of shopping receipts or pantry photos to keep track of pantry items.
+- **Multiple users:** the agent could use every family member's likes, dislikes and dietary needs when it searches for recipes.
 
 ::: {.notes}
 Part 2 · about 1 min · running total 19.5 min
@@ -470,7 +475,13 @@ Part 2 · about 1 min · running total 19.5 min
 
 <!-- ============================ Closing (0.5 min) ============================ -->
 
-## 12. Questions?
+## {.center .no-title}
+
+::: {style="text-align: center;"}
+![](images/nibble_nook.svg){height=380px fig-alt="The Nibble Nook pot: a smiling cooking pot with steam, a carrot, a tomato and a leaf"}
+
+[Questions?]{style="font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 2em; color: #4A3F4B;"}
+:::
 
 ::: {.notes}
 Closing · 0.5 min · running total 20 min. Then 5 minutes of questions.
