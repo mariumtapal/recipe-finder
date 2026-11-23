@@ -235,3 +235,20 @@ def test_favorites_lists_saved_unrated_recipes():
     assert not at.exception, at.exception
     assert any("Brownies" == s.value for s in at.subheader)
     assert any("Saved, not rated yet" in c.value for c in at.caption)
+
+
+def test_you_have_shows_pantry_items_not_recipe_amounts(monkeypatch):
+    from core import recommend
+
+    db.add_pantry_item("flour", None, None)
+    db.add_pantry_item("eggs", 12, None)
+    r = make_recipe("Pancakes", 20, ["2 cups all-purpose flour", "3 large eggs", "1 cup milk"], "https://x.test/pancakes")
+    monkeypatch.setattr(recommend, "recommend_with_notes", lambda *a, **k: recommend.RecommendResult(recipes=[r]))
+
+    at = AppTest.from_file(str(ROOT / "pages" / "3_Find_Dinner.py"), default_timeout=20).run()
+    at.text_input[0].input("pancakes")
+    at.button[0].click()
+    at.run()
+    have = [m.value for m in at.markdown if m.value.startswith("**You have:**")]
+    assert have == ["**You have:** flour, eggs (12)"]  # no "2 cups", no "3 large"
+    assert not at.exception, at.exception

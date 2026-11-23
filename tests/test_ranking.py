@@ -65,3 +65,18 @@ def test_split_by_pantry_uses_strict_matching():
     have, need = ranking.split_by_pantry(recipe, [PantryItem(name="butter"), PantryItem(name="flour")])
     assert [i.raw for i in have] == ["1 cup flour"]
     assert [i.raw for i in need] == ["4 tbsp dairy free butter"]
+
+
+# ---------------------------------------------------------------- "You have:" shows the pantry, not the recipe's amounts
+def test_you_have_lists_pantry_items_without_recipe_amounts():
+    r = make_recipe(lines=["2 cups all-purpose flour", "3 large eggs", "1 cup flour, sifted", "1 tsp salt"])
+    pantry = [PantryItem(name="flour"), PantryItem(name="eggs"), PantryItem(name="maple syrup")]
+    used = ranking.pantry_items_used(r, pantry)
+    assert [ranking.pantry_label(p) for p in used] == ["flour", "eggs"]  # each once, in recipe order
+
+
+def test_you_have_shows_amount_only_when_pantry_lists_one():
+    assert ranking.pantry_label(PantryItem(name="flour", quantity=5, unit="lb")) == "flour (5 lb)"
+    assert ranking.pantry_label(PantryItem(name="eggs", quantity=12)) == "eggs (12)"
+    assert ranking.pantry_label(PantryItem(name="milk", quantity=1.5, unit="cups")) == "milk (1.5 cups)"
+    assert ranking.pantry_label(PantryItem(name="sugar")) == "sugar"

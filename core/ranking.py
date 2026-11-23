@@ -64,6 +64,27 @@ def split_by_pantry(
     return have, need
 
 
+
+def pantry_items_used(recipe: Recipe, pantry: list[PantryItem]) -> list[PantryItem]:
+    """The pantry items this recipe uses, in recipe order, each once.
+
+    Why not show the recipe's own lines ("2 cups all-purpose flour")? Those amounts
+    are what the RECIPE needs, not what you have, so "You have: 2 cups flour" would be
+    wrong when your pantry just says "flour"."""
+    used: list[PantryItem] = []
+    for ing in recipe.ingredients:
+        for item in pantry:
+            if item not in used and pantry_covers(ing.text, item.name):
+                used.append(item)
+    return used
+
+
+def pantry_label(item: PantryItem) -> str:
+    """'flour', or 'flour (5 lb)' only when the pantry lists an amount (same style as the Pantry page)."""
+    if not item.quantity:
+        return item.name
+    return f"{item.name} ({item.quantity:g} {item.unit or ''})".replace(" )", ")")
+
 def _tokens(ings: list[Ingredient]) -> set[str]:
     words: set[str] = set()
     for ing in ings:

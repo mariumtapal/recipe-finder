@@ -244,7 +244,8 @@ for i, recipe in enumerate(st.session_state["results"]):
             for reminder in st.session_state["reminders"].get(recipe.url, []):
                 st.warning("Remember to " + reminder.split(": ", 1)[1])
             if have:
-                st.markdown("**You have:** " + ", ".join(ing.name or ing.raw for ing in have))
+                used = ranking.pantry_items_used(recipe, pantry)
+                st.markdown("**You have:** " + ", ".join(ranking.pantry_label(p) for p in used))
             if need:
                 st.markdown("**You need:** " + ", ".join(ing.name or ing.raw for ing in need))
             st.link_button("Open recipe", recipe.url)
