@@ -329,6 +329,9 @@ class AgentContext(BaseModel):
     restrictions: list[str]
     tried: list[str]  # queries already searched
     found: list[str]  # titles of recipes that fit so far
+    # How many of them are DIFFERENT kinds of dish. Only one per kind is shown
+    # (ranking.pick_diverse), so 6 fits of 3 kinds show 3 recipes. None = all different.
+    kinds: int | None = None
     too_slow: int
     no_time: int
     conflicts: int
@@ -405,7 +408,9 @@ Well-known dishes that fit the request (from planning): {ideas}
 
 So far ({searches_left} searches left):
 - Queries tried: {tried}
-- Recipes that fit ({n_found}): {found}
+- Recipes that fit ({n_found}, of {n_kinds} different kinds of dish): {found}
+  Only ONE recipe per kind of dish is shown, so the goal is {wanted} DIFFERENT kinds.
+  {kinds_note}
 - Dropped: {too_slow} took too long, {no_time} had no cooking time listed,
   {conflicts} conflicted with restrictions, {unreadable} pages weren't single recipes,
   {off_request} didn't match the request (wrong type of food).
@@ -425,9 +430,15 @@ Call exactly ONE tool:
   match the request", search for a dish that is more clearly that type of food.
   Avoid obscure dishes or unusual ingredients (e.g. millet porridge for a breakfast
   request) unless the request asks for them. Keep the request's theme in the query.
-- stop, if more searching is unlikely to help.
+- stop, if more searching is unlikely to help. Count only DIFFERENT kinds of dish
+  toward the goal: several fits of the same kind are not a reason to stop.
 {ask_rule}Their answers so far: {answers}
 Either way, give a one-sentence reason a user would understand."""
+
+
+def _kinds(ctx: AgentContext) -> int:
+    """Different kinds of dish found so far (all of them if the caller didn't say)."""
+    return len(ctx.found) if ctx.kinds is None else ctx.kinds
 
 
 def _ask_hint(ctx: AgentContext) -> str:
@@ -453,6 +464,11 @@ def agent_decide(ctx: AgentContext) -> AgentDecision:
         searches_left=ctx.searches_left,
         tried="; ".join(ctx.tried),
         n_found=len(ctx.found),
+        n_kinds=_kinds(ctx),
+        kinds_note=(
+            f"So far that is {_kinds(ctx)} of the {ctx.wanted} needed."
+            if _kinds(ctx) < ctx.wanted else "That is enough different dishes."
+        ),
         found="; ".join(ctx.found) or "none",
         too_slow=ctx.too_slow,
         no_time=ctx.no_time,
@@ -616,6 +632,7 @@ def run_pipeline(
             restrictions=[f"{r.type}: {r.value}" for r in profile.restrictions],
             tried=st.tried,
             found=[r.title for r in st.passing],
+            kinds=len(ranking.distinct_kinds(st.passing, len(st.passing), st.request)),
             too_slow=st.tally.too_slow,
             no_time=st.tally.no_time,
             conflicts=st.tally.conflicts,

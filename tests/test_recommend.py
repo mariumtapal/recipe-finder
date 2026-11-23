@@ -678,3 +678,54 @@ def test_hint_points_out_when_time_limit_is_the_problem(monkeypatch):
     fine = _ctx().model_copy(update={"can_ask": True, "too_slow": 1})
     recommend.agent_decide(fine)
     assert "time limit looks like the main problem" not in sent[1]
+
+
+# ---------------------------------------------------------------- the agent counts DIFFERENT kinds of dish
+# Only one recipe per kind is shown, so "6 fit" can mean only 3 on screen. The agent
+# must be told that, or it stops early thinking it has enough.
+_SAME_KIND = {
+    f"https://k{i}.com/r": make_recipe(title, 20, ["2 chicken thighs", "1 apple"], f"https://k{i}.com/r")
+    for i, title in enumerate([
+        "Apple Cider Chicken Skillet", "Maple Apple Chicken Skillet", "Harvest Chicken Skillet",
+        "Apple Cider Chicken Thighs", "Maple Glazed Chicken Thighs", "Pumpkin Chicken Soup",
+    ])
+}
+
+
+def test_agent_is_told_how_many_different_kinds_fit():
+    decide, seen = _agent(recommend.AgentDecision(action="stop", reason="done"))
+    recommend.run_pipeline(
+        "fall chicken", 30, 5, profile=UserProfile(), pantry=[], favorites=[],
+        search_fn=fake_search(list(_SAME_KIND))[0], scrape_fn=_SAME_KIND.__getitem__,
+        queries=["fall chicken recipe"], decide_fn=decide,
+    )
+    ctx = seen[0]
+    assert len(ctx.found) == 6
+    assert ctx.kinds == 3  # skillets, thighs, soup
+
+
+def test_agent_prompt_shows_kinds_and_goal(monkeypatch):
+    sent = {}
+
+    def fake_chat_tools(messages, tools, **kw):
+        sent["prompt"] = messages[0]["content"]
+        return "stop", recommend.StopArgs(reason="done")
+
+    monkeypatch.setattr(recommend.llm, "chat_tools", fake_chat_tools)
+    ctx = _ctx().model_copy(update={"found": ["A", "B", "C", "D", "E", "F"], "kinds": 3})
+    recommend.agent_decide(ctx)
+    assert "Recipes that fit (6, of 3 different kinds of dish)" in sent["prompt"]
+    assert "So far that is 3 of the 5 needed." in sent["prompt"]
+    assert "several fits of the same kind are not a reason to stop" in sent["prompt"]
+
+
+def test_agent_prompt_without_kinds_counts_every_recipe(monkeypatch):
+    sent = {}
+
+    def fake_chat_tools(messages, tools, **kw):
+        sent["prompt"] = messages[0]["content"]
+        return "stop", recommend.StopArgs(reason="done")
+
+    monkeypatch.setattr(recommend.llm, "chat_tools", fake_chat_tools)
+    recommend.agent_decide(_ctx())  # found=["Fast Salmon"], kinds not given
+    assert "Recipes that fit (1, of 1 different kinds of dish)" in sent["prompt"]
