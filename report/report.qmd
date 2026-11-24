@@ -1,0 +1,137 @@
+---
+title: "Nibble Nook"
+subtitle: "Project report: an AI agent that finds dinner recipes you can actually eat"
+author: "Aviva Fuller and Marium Tapal"
+date: today
+date-format: long
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    embed-resources: true
+---
+
+<!--
+TEMPLATE. Every section below has a short prompt in a comment saying what belongs
+there. Replace the prompts with your own text and delete the comments.
+
+Render (needs Quarto):
+  quarto preview report/report.qmd    # live preview
+  quarto render report/report.qmd     # writes report/report.html
+
+Rename or reorder sections to match the assignment's required headings.
+-->
+
+## Summary
+
+<!-- 3 to 5 sentences: what the app does, who it is for, what the main result is. -->
+
+
+## Problem and goals
+
+<!-- What problem does it solve? Who is the user? What does "success" look like? -->
+
+### What the app does
+
+### What it deliberately does not do
+
+
+## How it works
+
+<!-- A diagram of the agent loop plus a short walkthrough. Reuse the slide diagram if helpful. -->
+
+### The agent loop
+
+### Memory (what is saved, and where)
+
+### Safety design: which decisions are AI and which are plain code
+
+
+## Course concepts in our code
+
+<!-- One row per idea. "Where" = file and function. Say honestly when something is not used. -->
+
+| Lecture | Class idea | Where in the code | What we did / why |
+|---|---|---|---|
+| 16 | | | |
+| 17 | | | |
+| 18 | | | |
+| 19 | | | |
+| 20 | | | |
+| 21 | | | |
+| 22 | | | |
+
+### Lecture 16: agents and LLM API calls
+
+### Lecture 17: what a standalone LLM cannot do
+
+### Lecture 18: prompt engineering
+
+### Lecture 19: structured output, tools and tool calls
+
+### Lecture 20: MCP
+
+### Lecture 21: decorators
+
+### Lecture 22: human in the loop
+
+
+## Design decisions
+
+<!-- Choices that could have gone another way, with the reason. One short paragraph each. -->
+
+### Choice 1
+
+### Choice 2
+
+
+## Testing and evaluation
+
+<!-- How do you know it works? Cover automated tests, live test requests, and what you measured. -->
+
+### Automated tests
+
+### Live test requests
+
+| Request | Restrictions / time limit | What happened | Pass / fail |
+|---|---|---|---|
+| | | | |
+
+### Problems we found and how we fixed them
+
+<!-- Before / after for each: what went wrong, what you changed, what improved. -->
+
+
+## Limitations
+
+<!-- Honest gaps: what the app cannot do yet, and risks (free-tier limits, scraping failures, wrong results). -->
+
+
+## Next steps
+
+<!-- Planned improvements, in priority order. -->
+
+
+## Team and process
+
+<!-- Who built what (lanes), how you worked (branches, Claude Code), what you would do differently. -->
+
+### Who did what
+
+| Teammate | Responsibilities |
+|---|---|
+| | |
+| | |
+
+### Workflow and tools
+
+
+## References
+
+<!-- Course lectures, library docs (Streamlit, Pydantic, recipe-scrapers, Tavily, Gemini), anything cited. -->
+
+
+## Appendix
+
+<!-- Optional: example prompts, a sample run, full test list, screenshots. -->
