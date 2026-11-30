@@ -164,8 +164,3 @@ Rename or reorder sections to match the assignment's required headings.
 
 ### What AI got wrong and how we checked its work
 
-
-## References
-
-
-## Appendix
