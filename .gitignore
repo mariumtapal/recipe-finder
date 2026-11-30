@@ -18,6 +18,8 @@ __pycache__/
 .quarto/
 presentation/*.html
 presentation/*_files/
+report/*.html
+report/*_files/
 
 # RStudio project files
 .Rproj.user

@@ -13,8 +13,10 @@ format:
 ---
 
 <!--
-TEMPLATE. Every section below has a short prompt in a comment saying what belongs
-there. Replace the prompts with your own text and delete the comments.
+OUTLINE. Headers only: fill in each section with your own text.
+Focus on the technical side: the problem, the agent's design and workflow,
+the data pipeline, implementation details and design choices, then results,
+limitations and future improvements.
 
 Render (needs Quarto):
   quarto preview report/report.qmd    # live preview
@@ -25,42 +27,79 @@ Rename or reorder sections to match the assignment's required headings.
 
 ## Summary
 
-<!-- 3 to 5 sentences: what the app does, who it is for, what the main result is. -->
-
 
 ## Problem and goals
 
-<!-- What problem does it solve? Who is the user? What does "success" look like? -->
+### The problem we are solving
 
-### What the app does
+### Who it is for
 
-### What it deliberately does not do
+### Goals and what success looks like
+
+### What the app deliberately does not do
 
 
-## How it works
+## Design of the agentic AI system
 
-<!-- A diagram of the agent loop plus a short walkthrough. Reuse the slide diagram if helpful. -->
+### Architecture overview
 
-### The agent loop
+### Why an agent instead of a standalone LLM
 
-### Memory (what is saved, and where)
+### Which decisions are AI and which are plain code
 
-### Safety design: which decisions are AI and which are plain code
+### Models and APIs we chose
+
+
+## Agent workflow
+
+### Planning: brainstorming dishes and writing searches
+
+### The ReAct loop: reason, act, observe
+
+### The agent's tools
+
+### Human in the loop: asking the user
+
+### Human in the loop: AI ingredient swaps
+
+### Guardrails and stopping rules
+
+
+## Data processing pipeline
+
+### Web search and cleaning the results
+
+### Scraping recipe pages
+
+### Safety filters: allergies, diets, dislikes and time
+
+### Understanding likes and dislikes with AI
+
+### Relevance check
+
+### Ranking, pantry matching and variety
+
+### Explaining why each recipe fits
+
+### Shopping lists
+
+
+## Implementation details
+
+### Tech stack and project structure
+
+### LLM calls: structured output and tool calls
+
+### Prompt engineering
+
+### Memory and the database
+
+### The Streamlit interface
+
+### Handling slow or failed API calls
 
 
 ## Course concepts in our code
-
-<!-- One row per idea. "Where" = file and function. Say honestly when something is not used. -->
-
-| Lecture | Class idea | Where in the code | What we did / why |
-|---|---|---|---|
-| 16 | | | |
-| 17 | | | |
-| 18 | | | |
-| 19 | | | |
-| 20 | | | |
-| 21 | | | |
-| 22 | | | |
 
 ### Lecture 16: agents and LLM API calls
 
@@ -74,64 +113,59 @@ Rename or reorder sections to match the assignment's required headings.
 
 ### Lecture 21: decorators
 
-### Lecture 22: human in the loop
+### Lecture 22: human in the loop and ReAct
 
 
-## Design decisions
+## Other design choices and trade-offs
 
-<!-- Choices that could have gone another way, with the reason. One short paragraph each. -->
+### Safety checks in code, not AI
 
-### Choice 1
+### Hard allergies and diets, soft dislikes
 
-### Choice 2
+### Swap cards instead of rewriting recipes
+
+### Not storing recipe instructions
+
+### Working within free-tier limits
+
+### One recipe per kind of dish
 
 
-## Testing and evaluation
-
-<!-- How do you know it works? Cover automated tests, live test requests, and what you measured. -->
+## Results
 
 ### Automated tests
 
 ### Live test requests
 
-| Request | Restrictions / time limit | What happened | Pass / fail |
-|---|---|---|---|
-| | | | |
+### Example run
 
 ### Problems we found and how we fixed them
-
-<!-- Before / after for each: what went wrong, what you changed, what improved. -->
 
 
 ## Limitations
 
-<!-- Honest gaps: what the app cannot do yet, and risks (free-tier limits, scraping failures, wrong results). -->
+
+## Future improvements
+
+### Model Context Protocol (MCP)
+
+### Making the agent multimodal
+
+### Multiple users
 
 
-## Next steps
-
-<!-- Planned improvements, in priority order. -->
-
-
-## Team and process
-
-<!-- Who built what (lanes), how you worked (branches, Claude Code), what you would do differently. -->
+## Team, process and use of AI
 
 ### Who did what
 
-| Teammate | Responsibilities |
-|---|---|
-| | |
-| | |
-
 ### Workflow and tools
+
+### How we used AI to build the app
+
+### What AI got wrong and how we checked its work
 
 
 ## References
 
-<!-- Course lectures, library docs (Streamlit, Pydantic, recipe-scrapers, Tavily, Gemini), anything cited. -->
-
 
 ## Appendix
-
-<!-- Optional: example prompts, a sample run, full test list, screenshots. -->
