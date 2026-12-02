@@ -54,7 +54,7 @@ You type a request about what you're in the mood for and a time limit. Nibble No
 
   <!-- boxes: pink = AI, mint = code, peach = you -->
   <g stroke-width="3" text-anchor="middle">
-    <rect x="10"  y="20"  width="270" height="100" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="10"  y="5"   width="270" height="130" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
     <rect x="405" y="20"  width="270" height="100" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
     <rect x="800" y="20"  width="270" height="100" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
     <rect x="800" y="300" width="270" height="100" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
@@ -62,9 +62,9 @@ You type a request about what you're in the mood for and a time limit. Nibble No
     <rect x="10"  y="300" width="270" height="100" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
   </g>
   <g text-anchor="middle" stroke="none">
-    <text x="145" y="55">Your request:</text>
-    <text x="145" y="83">AI brainstorms dishes</text>
-    <text x="145" y="111" style="font-size:20px">and writes searches</text>
+    <text x="145" y="47">Your request:</text>
+    <text x="145" y="77">AI brainstorms dishes</text>
+    <text x="145" y="107">and writes searches</text>
 
     <text x="540" y="62">Search the web,</text>
     <text x="540" y="92">read recipe pages</text>
@@ -86,14 +86,13 @@ You type a request about what you're in the mood for and a time limit. Nibble No
 
 <small>Pink = AI · Mint = code · Peach = you</small>
 
-
 ## Tools we used to make the app
 
-- **Claude Code** to write and change code quickly
+- **Claude Code** to write and change code
 - **VS Code** as the editor
 - **Free APIs:** Gemini (the LLM, with Groq/NVIDIA -- you can choose in your .env file -- as backups) and Tavily (web search)
 - **Python** with **Streamlit** (UI), **Pydantic** (validation) and **SQLite** (memory)
-- **Git/GitHub** with branches, two teammates working in parallel
+- **Git/GitHub** with branches
 
 ## Connecting the pieces to the lectures
 
@@ -113,12 +112,6 @@ You type a request about what you're in the mood for and a time limit. Nibble No
 | Has **static knowledge**: nothing real-time | Live web search and recipe scraping |
 | Can't **execute**: text in, text out | The LLM only chooses an action as JSON; Python runs it |
 
-::: {.notes}
-Part 1 · about 1 min
-
-Lecture 19 lists what tools add to an LLM: real-time information, interaction with external systems, multi-step workflows, and fewer hallucinations because answers are anchored in fetched data. We get all four: Tavily web search (the same search tool used in the Lecture 19 notebook) and recipe scraping give real recipes instead of invented ones. Statelessness example: every agent decision is a fresh API call, so after each search round the code rebuilds everything (what was tried, found, and why recipes were dropped) in an AgentContext and sends it again. Streamlit has the same issue, so results are kept in st.session_state.
-:::
-
 ## Prompt engineering (Lecture 18)
 
 Our search prompt combines several techniques:
@@ -126,8 +119,24 @@ Our search prompt combines several techniques:
 - **Role prompting:** "You write web search queries that find SINGLE recipe pages"
 - **Contextual prompting (grounding):** request, time limit, restrictions, likes and dislikes from memory
 - **Step-by-step:** Step 1 brainstorm dishes, Step 2 write searches
-- **Few-shot:** "romantic date snack" gives chocolate-covered strawberries in the prompt, so the model knows what kind of answer is expected
+- **Few-shot:** examples in the prompt so the model knows what kind of answer is expected
 - **Prompt chaining:** plan, then agent decision, then fit check, then explain (one prompt each)
+
+## Prompt engineering: an example
+
+The examples inside our search prompt (from `core/recommend.py`) for "Few-shot" prompting:
+
+```text
+Step 1, ideas: first think about what foods fit the request. List 6 to 8
+WELL-KNOWN dishes that most home cooks would recognize ...
+(e.g. "romantic date snack": chocolate-covered strawberries, cheese board,
+bruschetta, stuffed dates), never a full main course ...
+```
+
+| Request | Before we added the rules | After |
+|---|---|---|
+| "romantic date snack" | salmon and chicken mains | chocolate-covered strawberries, cucumber bites |
+| "cozy winter breakfast" | millet porridge | popular dishes people actually make |
 
 ## Structured output (Lecture 19)
 
@@ -139,10 +148,24 @@ class QueryPlan(BaseModel):
     queries: list[str]  # ...before it writes queries
 ```
 
-`chat_json()` puts the schema in the prompt, validates the reply, and **retries once** with the error message.
+`chat_json()`, a python function, puts the schema in the prompt, validates the reply, and **retries once** with the error message.
 
-A malformed answer fails loudly instead of slipping into the app.
+## Structured output: an example
 
+A live run: gluten allergy, request "lasagna, 20 minutes". The model's reply (shortened):
+
+```json
+{
+  "ideas": ["quick gluten-free lasagna",
+            "microwave lasagna in a mug",
+            "spinach and ricotta lasagna"],
+  "queries": ["quick gluten-free lasagna recipe"]
+}
+```
+
+- Pydantic checks the shape: `queries` must have **at least one** item.
+- Not valid JSON? It retries once with the error message.
+- Still bad? The app falls back to a basic search, so it never crashes.
 
 ## Tools and tool calls (Lecture 19)
 
@@ -156,6 +179,15 @@ The agent uses **tool calling** and must call exactly one tool each round:
 
 The scraper and safety check  **always run in code**; the AI never chooses them.
 
+## Tools and tool calls: an example
+
+Same live run: gluten allergy, "lasagna, 20 minutes".
+
+| Round | Tool the AI chose | What happened |
+|---|---|---|
+| 1 | `search_recipes("quick gluten-free lasagna recipe")` | 0 fit: too slow (10), not a recipe page (2) |
+| 2 | `ask_user("The 20-minute limit is very tight for lasagna. Would you like a bit more time?")` | You pick **Allow 30 minutes** |
+| 3 | `search_recipes(...)` | Time limit raised, slow recipes rechecked, search continues |
 
 ## Decorators (Lecture 21)
 
