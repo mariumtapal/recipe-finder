@@ -21,8 +21,6 @@ You type a request about what you're in the mood for and a time limit. Nibble No
 - ranks the rest by your pantry and what you like, and explains why each fits
 - can **adapt a recipe** with AI ingredient swaps, and builds shopping lists
 
-**AI suggests but code decides:** every allergy and diet check is plain and tested code.
-
 ## How the agent works
 
 ```{=html}
@@ -136,7 +134,6 @@ bruschetta, stuffed dates), never a full main course ...
 | Request | Before we added the rules | After |
 |---|---|---|
 | "romantic date snack" | salmon and chicken mains | chocolate-covered strawberries, cucumber bites |
-| "cozy winter breakfast" | millet porridge | popular dishes people actually make |
 
 ## Structured output (Lecture 19)
 
@@ -152,7 +149,7 @@ class QueryPlan(BaseModel):
 
 ## Structured output: an example
 
-A live run: gluten allergy, request "lasagna, 20 minutes". The model's reply (shortened):
+Input: gluten allergy, request "lasagna, 20 minutes". The model's reply (shortened):
 
 ```json
 {
@@ -181,7 +178,7 @@ The scraper and safety check  **always run in code**; the AI never chooses them.
 
 ## Tools and tool calls: an example
 
-Same live run: gluten allergy, "lasagna, 20 minutes".
+Same example: gluten allergy, "lasagna, 20 minutes".
 
 | Round | Tool the AI chose | What happened |
 |---|---|---|
