@@ -13,22 +13,15 @@ format:
 ---
 
 <!--
-OUTLINE. Headers only: fill in each section with your own text.
-Focus on the technical side: the problem, the agent's design and workflow,
-the data pipeline, implementation details and design choices, then results,
-limitations and future improvements.
-
 Render (needs Quarto):
   quarto preview report/report.qmd    # live preview
   quarto render report/report.qmd     # writes report/report.html
+  -->
 
-Rename or reorder sections to match the assignment's required headings.
--->
-
-## Summary
+## 1. Summary
 
 
-## Problem and goals
+## 2. Problem and goals
 
 ### The problem we are solving
 
@@ -39,7 +32,7 @@ Rename or reorder sections to match the assignment's required headings.
 ### What the app deliberately does not do
 
 
-## Design of the agentic AI system
+## 3. Design of the agentic AI system
 
 ### Architecture overview
 
@@ -50,7 +43,7 @@ Rename or reorder sections to match the assignment's required headings.
 ### Models and APIs we chose
 
 
-## Agent workflow
+## 4. Agent workflow
 
 ### Planning: brainstorming dishes and writing searches
 
@@ -65,26 +58,78 @@ Rename or reorder sections to match the assignment's required headings.
 ### Guardrails and stopping rules
 
 
-## Data processing pipeline
+## 5. Data processing pipeline
 
 ### Web search and cleaning the results
 
+The user interacts with the agent by typing in a request for what they want to eat and how much time they have. This results in the AI agent preparing search queries to implement through plain python code via Tavily (as explained in the workflow). We have a number of rules and restrictions for doing this:
+
+- There are a maximum of 3 search queries from the users request (`MAX_SEARCHES = 3`) so that we are within Tavily's free-tier credits. Obviously, this can be expanded if we have more credits.
+
+For each search: 
+
+- The queries are for single-dish recipe pages, not roundup or list articles.
+- Video and social sites (YouTube, Instagram, TikTok, Pinterest, Facebook) are excluded. We send them to Tavily as `exclude_domains` and filter them again afterward.
+- We drop duplicate links by "normalizing" URLs. This removes `#comment-123` fragments, tracking parameters such as `utm_`/`fbclid`, trailing slashes and host case.
+
+Note that the agent decides how many of those 3 search queries are actually processed: whether to search again, stop, or ask the user a question when too few usable recipes come back.
+
 ### Scraping recipe pages
+
+Once the search provides valid links, we fetch the pages in parallel using 6 worker threads with a 15-second timeout.
+
+To scrape and uniform the recipe pages, we use `core/scrape.py`. We extract the embedded schema.org recipe data and keep only the title, image, total time, source site and ingredient lines. These are the only parts we need to store for use in the rest of the agent. We don't store the instruction text: we decided we would link the recipe to its source instead.
+
+Any pages that don't scrape well are returned as `None`; this could be because of a blocked site, a timeout, "not a recipe", or no ingredient lists. Sometimes, a site doesn't declare a charset so the code also fixes the encoding, for example, "½" vs. "Â½".
+
+We also save per-site success and failure counts in `.cache/site_stats.json` to learn which sites scrape well.
 
 ### Safety filters: allergies, diets, dislikes and time
 
+The app has a lot of safety features to not present a recipe that the user may not be able to have because of allergies, diets, dislikes and time. All of these checks are through python code in `core/filters.py`. We use a better safe than sorry approach -- if the code can't do these checks correctly, we don't share the recipe.
+
+In detail:
+
+- The allergies and diet restrictions expand into term lists (for example dairy, shellfish, pork, and the kosher and halal forbidden lists). These lists are then matched against every ingredient line and the title.
+- To avoid avoids false alarms, we do matching so that "allergen-free" forms (for example "almond milk" for a dairy allergy), negations ("no nuts") are allowed.
+- A recipe with no listed time is rejected.
+- Diets we can't enforce are shown to the user as a warning, for example a "keto" diet.
+
 ### Understanding likes and dislikes with AI
+
+User's likes and dislikes can't be used directly. For example, think of a user who likes "spicy" food. A recipe will not say "spicy" but rather, will use ingredients such as  "jalapeños" or "cayenne". Our agent converts "spicy" into key words such as "pepper" to avoid. 
+
+Then these key words are tested via python code in `filters.py` uses them for dislikes and `ranking.py` for likes.
 
 ### Relevance check
 
-### Ranking, pantry matching and variety
+Another check the data processing pipline has to do is if the recipe found is **relevant** to the search For example, a "dessert" search might return a soup, or a "snack" search a marinade.
+
+This is done via a batched AI call where it is judged as fits or doesn't fit, using the request, title, time and first ingredients. In this case, we don't use a safe than sorry approach -- so if this test raises errors or is skipped, we still use the recipe.
+
+### Ranking and variety
+
+To decide which recipes to show, the we creates a score from 0 to 1 and rank the recipes. The score consists of 60% pantry overlap, 40% ingredient overlap with recipes the user rated 4 stars or higher. If the user has likes, 15% of the score goes to containing something they like. 
+
+One of the problems we faced in testing this agent was that we would get all same types of recipes (for example, no five mug cakes for "chocolate"). We added `pick_diverse`: no two recipes share a dish word in the title. We would rather show fewer recipes than the same type of recipe.
+
+This is done in `core/ranking.py`.
 
 ### Explaining why each recipe fits
 
+The agent also explains why it chose each recipe: a batched AI call writes a single sentence of under 20 words per top recipe. It sees the request, time limit, likes, pantry and each recipe's ingredients.
+
 ### Shopping lists
 
+The shopping list feature is primarily implemented in `core/shopping.py`.
 
-## Implementation details
+Each ingredient from a recipe is parsed into quantity, unit and a cleaned name. If there is a duplicate ingredient from a different recipe, they are merged by name and unit type (volume, mass or count). If they are specified in different units, that is converted, so we have one type for example, cups stay cups. We then add these to the shopping list. 
+
+We also compare the items to what is in the pantry: if there is an item in the pantry, we drop it from the shopping list. If there's not enough quantity, we specify how much more is needed. Note that, if the pantry ingredient has no amount, or the units can't be compared (cloves vs. grams), we assume the user has enough. 
+
+In the shopping items are grouped by store category (produce, dairy and so on) for easy shopping.
+
+## 6. Implementation details
 
 ### Tech stack and project structure
 
@@ -99,7 +144,7 @@ Rename or reorder sections to match the assignment's required headings.
 ### Handling slow or failed API calls
 
 
-## Course concepts in our code
+## 7. Course concepts in our code
 
 ### Lecture 16: agents and LLM API calls
 
@@ -116,7 +161,7 @@ Rename or reorder sections to match the assignment's required headings.
 ### Lecture 22: human in the loop and ReAct
 
 
-## Other design choices and trade-offs
+## 8. Other design choices and trade-offs
 
 ### Safety checks in code, not AI
 
@@ -131,7 +176,7 @@ Rename or reorder sections to match the assignment's required headings.
 ### One recipe per kind of dish
 
 
-## Results
+## 9. Results
 
 ### Automated tests
 
@@ -142,10 +187,10 @@ Rename or reorder sections to match the assignment's required headings.
 ### Problems we found and how we fixed them
 
 
-## Limitations
+## 10. Limitations
 
 
-## Future improvements
+## 11. Future improvements
 
 ### Model Context Protocol (MCP)
 
@@ -154,7 +199,7 @@ Rename or reorder sections to match the assignment's required headings.
 ### Multiple users
 
 
-## Team, process and use of AI
+## 12. Team, process and use of AI
 
 ### Who did what
 

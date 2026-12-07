@@ -146,23 +146,6 @@ class QueryPlan(BaseModel):
 
 `chat_json()`, a python function, puts the schema in the prompt, validates the reply, and **retries once** with the error message.
 
-## Structured output: an example
-
-Input: gluten allergy, request "lasagna, 20 minutes". The model's reply (shortened):
-
-```json
-{
-  "ideas": ["quick gluten-free lasagna",
-            "microwave lasagna in a mug",
-            "spinach and ricotta lasagna"],
-  "queries": ["quick gluten-free lasagna recipe"]
-}
-```
-
-- Pydantic checks the shape: `queries` must have **at least one** item.
-- Not valid JSON? It retries once with the error message.
-- Still bad? The app falls back to a basic search, so it never crashes.
-
 ## Tools and tool calls (Lecture 19)
 
 The agent uses **tool calling** and must call exactly one tool each round:
@@ -173,11 +156,9 @@ The agent uses **tool calling** and must call exactly one tool each round:
 | `stop(reason)` | end and show results |
 | `ask_user(question, options, reason)` | pause and ask you (once per search) |
 
-The scraper and safety check  **always run in code**; the AI never chooses them.
-
 ## Tools and tool calls: an example
 
-Same example: gluten allergy, "lasagna, 20 minutes".
+Example: gluten allergy, "lasagna, 20 minutes".
 
 | Round | Tool the AI chose | What happened |
 |---|---|---|
