@@ -236,7 +236,7 @@ Our agent follows the **Reason → Act → Observe** loop:
 
 ## ReAct in the app
 
-![](images/agent-steps.png){height=560px fig-align="center" fig-alt="The agent's steps for lemon chicken: ideas, a search, a question about cooking time, the answer 45 minutes, two more searches with reasons, then stopping after 3 searches"}
+![](images/agent-steps-top.png){height=550px fig-align="center" fig-alt="The agent's first steps for lemon chicken: ideas, a search with 0 fits, a question about cooking time, the answer 45 minutes, then a new search with its reason and result"}
 
 ## Human in the loop (Lecture 22)
 
@@ -408,6 +408,30 @@ When it's having a hard time finding recipes, the agent can ask you. Here: lemon
 Live demo · 6 min · running total 13.5 min. Backup: switch to the recorded video if anything fails.
 
 Earlier demo ideas: search for a recipe (e.g. "Thanksgiving main dishes" or "snacks for finals studying"), add things to the shopping list, rate and save a recipe, then search again.
+:::
+
+## Backup demo: results
+
+![](images/backup-results.webp){height=580px fig-align="center" fig-alt="Find Dinner page for fall themed chicken, 65 minutes: found 3 of 5 recipes, with the skipped counts, and the first result, Roasted Chicken Thighs with Maple Sweet Potatoes"}
+
+::: {.notes}
+Backup only, if the API doesn't work during the live demo.
+:::
+
+## Backup demo: how the agent searched
+
+![](images/backup-agent-steps.png){height=580px fig-align="center" fig-alt="The agent's steps for fall themed chicken: ideas, three searches, looking for more variety each time, then stopping at the limit of 3 searches"}
+
+::: {.notes}
+Backup only, if the API doesn't work during the live demo.
+:::
+
+## Backup demo: AI changes
+
+![](images/backup-ai-changes.png){height=580px fig-align="center" fig-alt="Maple-Roasted Chicken Thighs blocked for the nut allergy because of pecans, with AI swap options such as roasted pumpkin seeds"}
+
+::: {.notes}
+Backup only, if the API doesn't work during the live demo.
 :::
 
 <!-- ===================== Part 2: after the demo (6 min) ====================== -->
