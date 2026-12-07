@@ -98,9 +98,8 @@ You type a request about what you're in the mood for and a time limit. Nibble No
 2. Prompt engineering (Lecture 18)
 3. Structured output (Lecture 19)
 4. Tools and tool calls (Lecture 19)  
-5. Decorators (Lecture 21)
-6. ReAct framework (Lectures 21–22)
-7. Human in the loop (Lecture 22)
+5. ReAct framework (Lectures 21–22)
+6. Human in the loop (Lecture 22)
 
 ## Why we need an agent, not a standalone LLM (Lecture 17)
 
@@ -185,67 +184,6 @@ Same example: gluten allergy, "lasagna, 20 minutes".
 | 1 | `search_recipes("quick gluten-free lasagna recipe")` | 0 fit: too slow (10), not a recipe page (2) |
 | 2 | `ask_user("The 20-minute limit is very tight for lasagna. Would you like a bit more time?")` | You pick **Allow 30 minutes** |
 | 3 | `search_recipes(...)` | Time limit raised, slow recipes rechecked, search continues |
-
-## Decorators (Lecture 21)
-
-A **decorator** wraps a function to change or extend what it does, without editing its code.
-
-- Our allergy and diet checks are **plain code, not AI**: AI can hallucinate, and allergies are serious.
-- Problem: "gluten-free flour" was blocked because of the word *flour*. We fixed the rules in `core/filters.py`.
-- **`@pytest.mark.parametrize`** runs one test on many inputs, so we can check every way a recipe writes "gluten-free" at once.
-
-## Decorators: an example
-
-```{.python code-line-numbers="false"}
-@pytest.mark.parametrize("line", [
-    "2 cups gluten-free all-purpose flour",
-    "1 cup flour (gluten-free)",
-    "1 cup flour, gluten free",
-])
-def test_gluten_free_labels_in_real_world_formats(line):
-    assert not blocked(make_recipe(lines=[line]), profile(("allergy", "gluten")))
-```
-
-```{=html}
-<svg viewBox="0 0 1100 230" xmlns="http://www.w3.org/2000/svg"
-     style="width:100%;height:auto;font-family:Nunito,sans-serif;font-size:23px;fill:#4A3F4B">
-  <defs>
-    <marker id="arr-dec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 z" fill="#B58AA5"/>
-    </marker>
-  </defs>
-  <g stroke="#B58AA5" stroke-width="3" fill="none" marker-end="url(#arr-dec)">
-    <path d="M360 40 L438 100"/>
-    <path d="M360 115 H438"/>
-    <path d="M360 190 L438 130"/>
-    <path d="M700 115 H778"/>
-  </g>
-  <g stroke-width="3" fill="#D7EEE3" stroke="#6BAF8D">
-    <rect x="10" y="10"  width="350" height="60" rx="16"/>
-    <rect x="10" y="85"  width="350" height="60" rx="16"/>
-    <rect x="10" y="160" width="350" height="60" rx="16"/>
-    <rect x="440" y="55" width="260" height="120" rx="20"/>
-    <rect x="780" y="55" width="310" height="120" rx="20"/>
-  </g>
-  <g text-anchor="middle" style="font-size:20px">
-    <text x="185" y="47">gluten-free all-purpose flour</text>
-    <text x="185" y="122">flour (gluten-free)</text>
-    <text x="185" y="197">flour, gluten free</text>
-  </g>
-  <g text-anchor="middle">
-    <text x="570" y="105">one test</text>
-    <text x="570" y="137">function</text>
-    <text x="935" y="105">3 separate tests:</text>
-    <text x="935" y="137">each "not blocked"</text>
-  </g>
-</svg>
-```
-
-<small>We also test the opposite: plain wheat flour must still be blocked.</small>
-
-::: {.notes}
-Part 1 · about 1 min · running total 7.5 min
-:::
 
 ## ReAct framework (Lectures 21–22)
 
