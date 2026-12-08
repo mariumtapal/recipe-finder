@@ -19,17 +19,24 @@ Render (needs Quarto):
   -->
 
 ## 1. Summary
-
+In this project we created a fully functioning AI agent that can find recipes for a user
+that fit their dietary restrictions, allergies, likes and dislikes. The agent will search the 
+internet and find recipes that fit the user's prefrences and include items that the user has in their
+pantry. The user can then save recipes they want for next time and add the missing ingrediants to their
+shopping list. 
 
 ## 2. Problem and goals
+As busy graduate students who also enjoy eating delicous food, its always a struggle to find recipes that
+can use items we already have, can be cooked quick and include ingrediants we like. Time after time of searching 
+through countless webpages only to find the results not to our liking, we have resorted to just cooking boring old pasta.
 
-### The problem we are solving
+That's why we created "Nibble Nook". With help from this AI agent, we can find recipes that fit our dietary restrictions (Kosher and Halal)
+as well as filter recipes for things we like and dislike without having to write out a long google search each time. Instead of thousands of 
+webpages, we now get a few, tailored recipies specifically found for us. We can also save the recipes we like all in one place so we can make 
+them again and again. With "Nibble Nook", we can now eat delicous food every day of the week. 
 
-### Who it is for
 
-### Goals and what success looks like
 
-### What the app deliberately does not do
 
 
 ## 3. Design of the agentic AI system
@@ -193,19 +200,45 @@ In the shopping items are grouped by store category (produce, dairy and so on) f
 ## 11. Future improvements
 
 ### Model Context Protocol (MCP)
+Including Model Context Protocol can improve our AI agent in multiple ways. Firstly, it can allow the agent to look at 
+a user's calendar to see how much time they have to make meals or put the shopping list on a user's phone.
+
+MCP can also help the agent find recipies better by connecting it to a recipe database that doesn't include things like adds 
+or confusing layouts. 
 
 ### Making the agent multimodal
+Our agent can also be improved by making it multimodal. This could include: allowing the user to add photos of their receipts or
+pantry to keep track of pantry items easily.
 
 ### Multiple users
+If a family is using the agent to help them make dinner, a profile could be added for each family member. Then the agent could use 
+every family member's dietary restrictions, likes and dislikes to find the most optimal recipes for the family. 
 
+### Adding a full meal plan feature
+The next step for the agent could be having it create a weekly meal plan for the user that would use pantry items and items in the shopping 
+list in an optimal way. For families on a budget, this could also include having the meal plan fit within their budget.
 
 ## 12. Team, process and use of AI
 
 ### Who did what
+The work for the project was split evenly between us including making the agent, designing the website and making the presentation and final report. 
 
 ### Workflow and tools
+We each made edits to the agent using our own branches in github, and each had our own API keys for testing the agent. The tools used were as follows: 
+App: python and Streamlit
+Database: SQLite
+Web search: Tavily
+Slides and final report: Quarto
 
 ### How we used AI to build the app
+Although the idea for the dinner agent and its features was fully our own, we used Claude Code as a coding assistant to code the agent for use. Claude was able to fix bugs for use 
+that we found while testing and also ran its own tests on the agent. 
 
 ### What AI got wrong and how we checked its work
+When coming up with instructions for Claude to use to help it code the app, it was hard to think of everything we wanted and everything that could go wrong. Therefore, our original prototype was not the 
+same as the finished version. Here are some issues we ran into and how they were fixed:
 
+1. Originally there was no way to save a recipe that you didn't rate. Now you can save any recipe you want without rating it
+2. Originally the agent would give the user multiple recipes that were too similar to eachother. Now it gives variety in the recipes. 
+3. Originally, if a user's pantry just said "apples" and a recipe the agent found needed "4 apples", the agent woulds say "you have 4 apples". Now
+the agent will only do that if you specify a quanity for apples in your pantry. 
