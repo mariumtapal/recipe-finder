@@ -22,46 +22,47 @@ Render (needs Quarto):
   quarto render report/report.qmd     # writes report/report.html
   -->
 
-## 1. Summary
+## Summary
 
 In this project we created a fully functioning AI agent that can find recipes for a user
 that fit their dietary restrictions, allergies, likes and dislikes. The agent will search the 
-internet and find recipes that fit the user's prefrences and include items that the user has in their
-pantry. The user can then save recipes they want for next time and add the missing ingrediants to their
+internet and find recipes that fit the user's preferences and include items that the user has in their
+pantry. The user can then save recipes they want for next time and add the missing ingredients to their
 shopping list. 
 
-## 2. Problem and goals
+## Problem and goals
 
-As busy graduate students who also enjoy eating delicous food, its always a struggle to find recipes that
-can use items we already have, can be cooked quick and include ingrediants we like. Time after time of searching 
-through countless webpages only to find the results not to our liking, we have resorted to just cooking boring old pasta.
+As busy graduate students who also enjoy eating delicious food, it's always a struggle to find recipes that
+can use items we already have, can be cooked quickly and include ingredients we like. After searching through countless webpages time after time 
+and not liking the results, we have resorted to just cooking boring old pasta.
 
-That's why we created "Nibble Nook". With help from this AI agent, we can find recipes that fit our dietary restrictions (Kosher and Halal) as well as filter recipes for things we like and dislike without having to write out a long google search each time. Instead of thousands of webpages, we now get a few, tailored recipies specifically found for us. We can also save the recipes we like all in one place so we can make them again and again. With "Nibble Nook", we can now eat delicous food every day of the week. 
+That's why we created "Nibble Nook". With help from this AI agent, we can find recipes that fit our dietary restrictions (Kosher and Halal) as well as filter recipes for things we like and dislike without having to write out a long Google search each time. Instead of thousands of webpages, we now get a few, tailored recipes specifically found for us. We can also save the recipes we like all in one place so we can make them again and again. With "Nibble Nook", we can now eat delicious food every day of the week. 
 
-## 3. Design of the agentic AI system
+## Design of the agentic AI system
 
 ### Architecture overview
 
-The agent works as follows: 
+The agent works as follows:
+
 1. The user provides a profile, pantry, meal idea and time limit for the recipe. 
 2. The agent searches for recipes, and checks whether they fit the profile and the meal idea.
-3. The agent will either stop, ask the user for help or search again. It won't do more than three searches to avoid
-it attempting to search for too long for recipes that might not exist or are hard to find. 
+3. The agent will either stop, ask the user for help or search again. It won't do more than three searches, so it doesn't keep
+searching for recipes that might not exist or are hard to find. 
 
 ### Which decisions are AI and which are plain code
 
-For our agent, AI is used to brainstorm recipe ideas to search for, but the python code itself is used to do the web scraping. The python code was also used to check if a recipe fit the user's allergies and dietary restrictions to prevent AI from hallucinating and giving the user a recipe that they can't eat. 
+For our agent, AI is used to brainstorm recipe ideas and write the searches, decide whether to search again, ask the user or stop, check whether a recipe matches the request, explain why each recipe fits, and suggest ingredient swaps. The Python code itself is used to do the web search, the web scraping and the ranking. The Python code was also used to check if a recipe fit the user's allergies and dietary restrictions to prevent AI from hallucinating and giving the user a recipe that they can't eat. 
 
 ### Models and APIs we chose
 
-We use Claude Code for coding an used free APIs from Gemini, Groq and NVIDIA for the agent. 
-Having backup LLMs was useful to prevent running out of tokens and errors from LLMs not responding. 
+We used Claude Code for coding, and free LLM APIs for the agent: Gemini as the main model, with a backup model (Groq or NVIDIA) that the app switches to automatically if the main one fails.
+Having a backup LLM was useful to avoid running out of tokens and to handle errors when an LLM doesn't respond. 
 
-## 4. Implementation details
+## Implementation details
 
 We used Python 3.10+ and Streamlit for the interface, with a SQLite database to host the app and its data. 
 
-Below we list the different libraries we primarly used:
+Below we list the different libraries we primarily used:
 
 - `openai`: a generic OpenAI-compatible client
 - `tavily-python`: web search
@@ -89,17 +90,17 @@ Below is a flowchart of the app implementation, showing how the user request is 
 
 ![The agent loop. Pink = AI, mint = plain code, peach = you.](images/agent-loop.svg){fig-alt="The agent loop: plan searches, search, read pages, check, rank, then decide to search again, ask the user, or stop and show results"}
 
-Essentially, the agent is a loop of AI and plain code. The user request comes in through the streamlit page, which is passed to the agent.
+Essentially, the agent is a loop of AI and plain code. The user request comes in through the Streamlit page, which is passed to the agent.
 
-The AI writes search queries, which are implemented through Tavily. The results are scraped, checked and filtered through python code. Python code then ranks these results, and the AI makes a decision if more recipes are needed, user interaction is needed or if results are ready. If more recipes are needed, the agent loops back to Tavily. If user interaction is needed, the agent asks the user a question and waits for a response. Finally, if and when the results are ready they are shared with the user.
+The AI writes search queries, which are implemented through Tavily. The results are scraped, checked and filtered through Python code. Python code then ranks these results, and the AI makes a decision if more recipes are needed, user interaction is needed or if results are ready. If more recipes are needed, the agent loops back to Tavily. If user interaction is needed, the agent asks the user a question and waits for a response. Finally, if and when the results are ready they are shared with the user.
 
-## 5. Data processing pipeline
+## Data processing pipeline
 
 ### Web search and cleaning the results
 
-The user interacts with the agent by typing in a request for what they want to eat and how much time they have. This results in the AI agent preparing search queries to implement through plain python code via Tavily (as explained in the workflow). We have a number of rules and restrictions for doing this:
+The user interacts with the agent by typing in a request for what they want to eat and how much time they have. This results in the AI agent preparing search queries to implement through plain Python code via Tavily (as explained in the workflow). We have a number of rules and restrictions for doing this:
 
-- There are a maximum of 3 search queries from the users request (`MAX_SEARCHES = 3`) so that we are within Tavily's free-tier credits. Obviously, this can be expanded if we have more credits.
+- There are a maximum of 3 search queries from the user's request (`MAX_SEARCHES = 3`) so that we are within Tavily's free-tier credits. Obviously, this can be expanded if we have more credits.
 
 For each search: 
 
@@ -113,7 +114,7 @@ Note that the agent decides how many of those 3 search queries are actually proc
 
 Once the search provides valid links, we fetch the pages in parallel using 6 worker threads with a 15-second timeout.
 
-To scrape and uniform the recipe pages, we use `core/scrape.py`. We extract the embedded schema.org recipe data and keep only the title, image, total time, source site and ingredient lines. These are the only parts we need to store for use in the rest of the agent. We don't store the instruction text: we decided we would link the recipe to its source instead.
+To scrape and standardize the recipe pages, we use `core/scrape.py`. We extract the embedded schema.org recipe data and keep only the title, image, total time, source site and ingredient lines. These are the only parts we need to store for use in the rest of the agent. We don't store the instruction text: we decided we would link the recipe to its source instead.
 
 Any pages that don't scrape well are returned as `None`; this could be because of a blocked site, a timeout, "not a recipe", or no ingredient lists. Sometimes, a site doesn't declare a charset so the code also fixes the encoding, for example, "½" vs. "Â½".
 
@@ -121,32 +122,32 @@ We also save per-site success and failure counts in `.cache/site_stats.json` to 
 
 ### Safety filters: allergies, diets, dislikes and time
 
-The app has a lot of safety features to not present a recipe that the user may not be able to have because of allergies, diets, dislikes and time. All of these checks are through python code in `core/filters.py`. We use a better safe than sorry approach -- if the code can't do these checks correctly, we don't share the recipe.
+The app has a lot of safety features to not present a recipe that the user may not be able to have because of allergies, diets, dislikes and time. All of these checks are through Python code in `core/filters.py`. We use a better-safe-than-sorry approach -- if the code can't do these checks correctly, we don't share the recipe.
 
 In detail:
 
 - The allergies and diet restrictions expand into term lists (for example dairy, shellfish, pork, and the kosher and halal forbidden lists). These lists are then matched against every ingredient line and the title.
-- To avoid avoids false alarms, we do matching so that "allergen-free" forms (for example "almond milk" for a dairy allergy), negations ("no nuts") are allowed.
+- To avoid false alarms, we do matching so that "allergen-free" forms (for example "almond milk" for a dairy allergy) and negations ("no nuts") are allowed.
 - A recipe with no listed time is rejected.
 - Diets we can't enforce are shown to the user as a warning, for example a "keto" diet.
 
 ### Understanding likes and dislikes with AI
 
-User's likes and dislikes can't be used directly. For example, think of a user who likes "spicy" food. A recipe will not say "spicy" but rather, will use ingredients such as  "jalapeños" or "cayenne". Our agent converts "spicy" into key words such as "pepper" to avoid. 
+Users' likes and dislikes can't be used directly. For example, think of a user who likes "spicy" food. A recipe will not say "spicy" but rather, will use ingredients such as "jalapeños" or "cayenne". Our agent converts "spicy" into key words such as "pepper" to avoid. 
 
-Then these key words are tested via python code in `filters.py` uses them for dislikes and `ranking.py` for likes.
+Then these key words are used by Python code: `filters.py` uses them for dislikes and `ranking.py` for likes.
 
 ### Relevance check
 
-Another check the data processing pipline has to do is if the recipe found is **relevant** to the search For example, a "dessert" search might return a soup, or a "snack" search a marinade.
+Another check the data processing pipeline has to do is if the recipe found is **relevant** to the search. For example, a "dessert" search might return a soup, or a "snack" search a marinade.
 
-This is done via a batched AI call where it is judged as fits or doesn't fit, using the request, title, time and first ingredients. In this case, we don't use a safe than sorry approach -- so if this test raises errors or is skipped, we still use the recipe.
+This is done via a batched AI call where it is judged as fits or doesn't fit, using the request, title, time and first ingredients. In this case, we don't use a better-safe-than-sorry approach -- so if this test raises errors or is skipped, we still use the recipe.
 
 ### Ranking and variety
 
-To decide which recipes to show, the we creates a score from 0 to 1 and rank the recipes. The score consists of 60% pantry overlap, 40% ingredient overlap with recipes the user rated 4 stars or higher. If the user has likes, 15% of the score goes to containing something they like. 
+To decide which recipes to show, we create a score from 0 to 1 and rank the recipes. The score consists of 60% pantry overlap, 40% ingredient overlap with recipes the user rated 4 stars or higher. If the user has likes, 15% of the score goes to containing something they like. 
 
-One of the problems we faced in testing this agent was that we would get all same types of recipes (for example, no five mug cakes for "chocolate"). We added `pick_diverse`: no two recipes share a dish word in the title. We would rather show fewer recipes than the same type of recipe.
+One of the problems we faced in testing this agent was that we would get recipes that were all the same type (for example, no five mug cakes for "chocolate"). We added `pick_diverse`: no two recipes share a dish word in the title. We would rather show fewer recipes than the same type of recipe.
 
 This is done in `core/ranking.py`.
 
@@ -158,13 +159,13 @@ The agent also explains why it chose each recipe: a batched AI call writes a sin
 
 The shopping list feature is primarily implemented in `core/shopping.py`.
 
-Each ingredient from a recipe is parsed into quantity, unit and a cleaned name. If there is a duplicate ingredient from a different recipe, they are merged by name and unit type (volume, mass or count). If they are specified in different units, that is converted, so we have one type for example, cups stay cups. We then add these to the shopping list. 
+Each ingredient from a recipe is parsed into quantity, unit and a cleaned name. If there is a duplicate ingredient from a different recipe, they are merged by name and unit type (volume, mass or count). If they are specified in different units, that is converted, so the units match; for example, cups stay cups. We then add these to the shopping list. 
 
 We also compare the items to what is in the pantry: if there is an item in the pantry, we drop it from the shopping list. If there's not enough quantity, we specify how much more is needed. Note that, if the pantry ingredient has no amount, or the units can't be compared (cloves vs. grams), we assume the user has enough. 
 
-In the shopping items are grouped by store category (produce, dairy and so on) for easy shopping.
+In the shopping list, items are grouped by store category (produce, dairy and so on) for easy shopping.
 
-## 6. Connecting to the lectures
+## Connecting to the lectures
 
 We used a lot of the concepts from the lectures in this agent.
 
@@ -179,13 +180,13 @@ A standalone LLM has three limits, and the app answers each one:
 
 ### Prompt engineering (Lecture 18)
 
-Our prompts for our agent combines several different techniques:
+Our prompts for our agent combine several different techniques:
 
 - **Role prompting:** We make the agent an author; we tell it "You write web search queries that find SINGLE recipe pages".
 - **Contextual prompting (grounding):** The prompts use the time limits the user specifies, and any restrictions etc. from memory.
 - **Step-by-step:** Step 1 brainstorm dishes, Step 2 write searches.
 - **Few-shot:** There are examples in the prompt so the model knows what kind of answer is expected, like the one below.
-- **Prompt chaining:** There are a few differet prompts acting in a sequence: 1. the searchplan, 2. agent decision if enough recipes, 3. fit check if recipe aligns with the request, 4. explain why that recipe fits. 
+- **Prompt chaining:** There are a few different prompts acting in a sequence: 1. the search plan, 2. agent decision if enough recipes, 3. fit check if recipe aligns with the request, 4. explain why that recipe fits. 
 
 For example, we used the following in the search prompt in `core/recommend.py` as a few-shot example:
 
@@ -200,7 +201,7 @@ Before we added the example, the model suggested salmon and chicken mains for a 
 
 ### Structured output (Lecture 19)
 
-Every reply from the LLM is structured as a JSON so that it is verified and the agent doesn't crash or hallucinate. We use `pydantic` to validate the output and retry once if it fails.
+Every reply from the LLM is structured as JSON so that it is verified and the agent doesn't crash or hallucinate. We use `pydantic` to validate the output and retry once if it fails.
 
 For example, the search prompt's output is a `QueryPlan` as below. In this, the model first brainstorms ideas, then writes queries. The `QueryPlan` is a Pydantic model that validates the output and checks it is not empty and the type of output is correct. 
 
@@ -212,7 +213,7 @@ class QueryPlan(BaseModel):
 
 ### Tools and tool calls (Lecture 19)
 
-Our agent also uses tools to do web search, ask questions, stop the search. For example, when the agent is searching for recipes, it will use the `search_recipes` tool to do a web search. If it finds too few recipes, it will use the `ask_user` tool to ask the user if they want to change their time limit. If it finds enough recipes, it will use the `stop` tool to end the search and show the results. These tools are in `core/llm.py` and are called by the agent in `core/recommend.py`.
+Our agent also uses tools to search the web, ask questions and stop the search. For example, when the agent is searching for recipes, it will use the `search_recipes` tool to do a web search. If it finds too few recipes, it will use the `ask_user` tool to ask the user if they want to change their time limit. If it finds enough recipes, it will use the `stop` tool to end the search and show the results. These tools are in `core/llm.py` and are called by the agent in `core/recommend.py`.
 
 For example, for a search for someone with a gluten allergy, who wants "lasagna, 20 minutes", the AI can do the following and give the following reasoning:
 
@@ -239,14 +240,14 @@ HITL is a big part of the agent, in two forms:
 
 1. AI swaps:
 
-If the user allows the AI swap optio, while searching for recipes, the agent may find a recipe that doesn't fit the user's profile but it can suggest alternatives. For example, for a gluten allergy, for a recipe with flour, the agent might suggest almond flour, coconut flour, or "Leave it out". The user can then pick one and the agent will update the recipe accordingly.
+If the user allows the AI swap option, while searching for recipes, the agent may find a recipe that doesn't fit the user's profile but it can suggest alternatives. For example, for a gluten allergy, for a recipe with flour, the agent might suggest almond flour, coconut flour, or "Leave it out". The user can then pick one and the agent will update the recipe accordingly.
 
 2. The agent asks you a question:
 
-When the agent is having a hard time finding recipes, it can ask you a question. For example, if there's no 20 min recipe availble for a chicken dish, it may ask you do increase the time limit.
+When the agent is having a hard time finding recipes, it can ask you a question. For example, if there's no 20 min recipe available for a chicken dish, it may ask you to increase the time limit.
 
 
-## 7. Using the app
+## Using the app
 
 ### Setting up a profile and pantry
 
@@ -259,23 +260,19 @@ The user can then prompt the agent for a type of recipe they want and give a tim
 
 ### Results and how the agent searched
 
-The agent will then search and give the user up to 5 recipes, along with a description of its thought process and how it searched.  The resipes willl also have a blurb describing 
-how they fit with the prompt and the users profile. 
+The agent will then search and give the user up to 5 recipes, along with a description of its thought process and how it searched. The recipes will also have a blurb describing 
+how they fit with the prompt and the user's profile. 
 
 ### Recipes that could work with AI changes
 
-If a recipe doesn't exactly fit with the user's profile, the agent will suggest some options for changes to the recipe. The user and choose one of the changes or decide to leave
-out the ingrediant that doesn't fit with their dietary restrictions and the agent will create a new recipe for them.
+If a recipe doesn't exactly fit with the user's profile, the agent will suggest some options for changes to the recipe. The user can choose one of the changes or decide to leave
+out the ingredient that doesn't fit with their dietary restrictions and the agent will create a new recipe for them.
 
 ### Favorites, ratings and the shopping list
 
 If a user likes a recipe, they can rate it and save it to their favorites for future use and they can also add the items from the recipe that aren't in their pantry to the shopping list. 
 
-## 8. Demo
-
-### Automated tests
-
-### Live test requests
+## Demo
 
 ### Example run
 
@@ -333,20 +330,21 @@ In the "Quick question" step above, the user chose **Allow 90 minutes**. That is
 
 ![The shopping list: missing ingredients merged across recipes and grouped by store section.](images/demo/13-shopping-list.png){#fig-demo-shopping width=65%}
 
-### Problems we found and how we fixed them
+## Limitations
+Right now our agent has a few limitations. 
+1. The agent is good at finding recipes for common diets and restrictions, such as nut allergies, gluten allergies, kosher diet or vegetarian diet. However, it may not work well on an obscure
+diet such as a keto or paeleo deit. 
+2. The agent does a maximum of three searches, so sometimes it can only find one or two recipes. There is also no way right now to request a certain number of recipes. 
+3. The agent currenly only looks at webpages that have at most one recipe. It may have better luck finding recipes if it is allowed to access webpages that include multiple recipes. 
 
-
-## 9. Limitations
-
-
-## 10. Future improvements
+## Future improvements
 
 ### Model Context Protocol (MCP)
 
 Including Model Context Protocol can improve our AI agent in multiple ways. Firstly, it can allow the agent to look at 
 a user's calendar to see how much time they have to make meals or put the shopping list on a user's phone.
 
-MCP can also help the agent find recipies better by connecting it to a recipe database that doesn't include things like adds 
+MCP can also help the agent find recipes better by connecting it to a recipe database that doesn't include things like ads 
 or confusing layouts. 
 
 ### Making the agent multimodal
@@ -357,14 +355,14 @@ pantry to keep track of pantry items easily.
 ### Multiple users
 
 If a family is using the agent to help them make dinner, a profile could be added for each family member. Then the agent could use 
-every family member's dietary restrictions, likes and dislikes to find the most optimal recipes for the family. 
+every family member's dietary restrictions, likes and dislikes to find the best recipes for the family. 
 
 ### Adding a full meal plan feature
 
 The next step for the agent could be having it create a weekly meal plan for the user that would use pantry items and items in the shopping 
 list in an optimal way. For families on a budget, this could also include having the meal plan fit within their budget.
 
-## 11. Team, process and use of AI
+## Team, process and use of AI
 
 ### Who did what
 
@@ -372,26 +370,29 @@ The work for the project was split evenly between us including making the agent,
 
 ### Workflow and tools
 
-We each made edits to the agent using our own branches in github, and each had our own API keys for testing the agent. The tools used were as follows: 
-App: python and Streamlit
-Database: SQLite
-Web search: Tavily
-Slides and final report: Quarto
+We each made edits to the agent using our own branches in GitHub, and each had our own API keys for testing the agent. The tools used were as follows:
+
+- App: Python and Streamlit
+- Database: SQLite
+- Web search: Tavily
+- Slides and final report: Quarto
 
 ### How we used AI to build the app
 
-Although the idea for the dinner agent and its features was fully our own, we used Claude Code as a coding assistant to code the agent for use. Claude was able to fix bugs for use that we found while testing and also ran its own tests on the agent.
+Although the idea for the dinner agent and its features was fully our own, we used Claude Code as a coding assistant to write the agent's code. Claude was able to fix bugs for us that we found while testing and also ran its own tests on the agent.
 
 ### What AI got wrong and how we checked its work
 
 When coming up with instructions for Claude to use to help it code the app, it was hard to think of everything we wanted and everything that could go wrong. Therefore, our original prototype was not the 
 same as the finished version. Here are some issues we ran into and how they were fixed:
 
-1. Originally there was no way to save a recipe that you didn't rate. Now you can save any recipe you want without rating it
-2. Originally the agent would give the user multiple recipes that were too similar to eachother. Now it gives variety in the recipes. 
-3. Originally, if a user's pantry just said "apples" and a recipe the agent found needed "4 apples", the agent woulds say "you have 4 apples". Now
-the agent will only do that if you specify a quanity for apples in your pantry. 
+1. Originally there was no way to save a recipe that you didn't rate. Now you can save any recipe you want without rating it.
+2. Originally the agent would give the user multiple recipes that were too similar to each other. Now it gives variety in the recipes. 
+3. Originally, if a user's pantry just said "apples" and a recipe the agent found needed "4 apples", the agent would say "you have 4 apples". Now
+the agent will only do that if you specify a quantity for apples in your pantry. 
+
+We checked Claude's work in two ways. First, we tested the app by hand: we set up different profiles and pantries, tried many kinds of requests (for example "fall dessert" or "lasagna, 20 minutes"), and read the agent's steps in "How the agent searched" to see whether its decisions made sense. This is how we found the issues above. Second, the project has about 650 automated tests (pytest) that check things like the allergy filters, the ranking and the shopping list. They had to pass before every change was committed.
 
 ### Other AI use
 
-We used AI help with the final presentation and report. It was primarily used to help with understanding the code, creating graphics, and formatting the outputs.
+We used AI to help with the final presentation and report. It was primarily used to help with understanding the code, creating graphics, and formatting the outputs.
