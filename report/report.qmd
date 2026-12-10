@@ -279,6 +279,60 @@ If a user likes a recipe, they can rate it and save it to their favorites for fu
 
 ### Example run
 
+Below is one run of the app from start to finish. The profile has a nut allergy, likes potatoes, cake and cheese, and dislikes cinnamon and nutmeg. The request is "fall dessert" in 60 minutes.
+
+#### Home page
+
+![The home page.](images/demo/01-home.png){#fig-demo-home width=85%}
+
+#### Setting up the profile
+
+![Allergies, diets and foods to avoid. Allergies are checked by code against every ingredient.](images/demo/02-profile-allergies.png){#fig-demo-allergies width=85%}
+
+::: {#fig-demo-prefs layout-ncol=2}
+
+![Likes. The AI expands each one into words to look for (for example "cheese" becomes cheddar, mozzarella, feta and so on).](images/demo/03-profile-likes.png){#fig-demo-likes}
+
+![Dislikes. These are soft: recipes with them still show up lower in the list, and the AI can swap the ingredient.](images/demo/04-profile-dislikes.png){#fig-demo-dislikes}
+
+Likes and dislikes on the profile page.
+:::
+
+#### Filling the pantry
+
+::: {#fig-demo-pantry layout-ncol=2}
+
+![The pantry list.](images/demo/05-pantry.png){#fig-demo-pantry-list}
+
+![Adding an item. A quantity and unit are optional.](images/demo/06-pantry-add.png){#fig-demo-pantry-add}
+
+The pantry page. Recipes that use these items rank higher, and the items stay off the shopping list.
+:::
+
+#### Asking for a recipe
+
+![The request: "fall dessert", at most 60 minutes.](images/demo/07-find-recipe.png){#fig-demo-request width=85%}
+
+![Human in the loop: too many recipes were over the time limit, so the agent paused to ask whether to allow more time.](images/demo/08-question.png){#fig-demo-question width=75%}
+
+#### Results
+
+In the "Quick question" step above, the user chose **Allow 90 minutes**. That is why this 80-minute recipe is now allowed, even though its explanation still mentions the original 60-minute limit.
+
+![A result card: why it fits, which pantry items the user has, what they still need, and buttons to rate, save and add the missing items to the shopping list.](images/demo/09-result.png){#fig-demo-result width=85%}
+
+#### Recipes that could work with AI changes
+
+![A recipe that does not fit as written: the code found pecans (nut allergy) and cinnamon (dislike).](images/demo/10-could-work.png){#fig-demo-could-work width=75%}
+
+![The AI suggests swaps for each problem ingredient. The user picks one, and the adapted recipe is checked against the profile again.](images/demo/11-swap-options.png){#fig-demo-swaps width=70%}
+
+#### Favorites and the shopping list
+
+![Favorites: saved and rated recipes, with categories and sorting.](images/demo/12-favorites.png){#fig-demo-favorites width=85%}
+
+![The shopping list: missing ingredients merged across recipes and grouped by store section.](images/demo/13-shopping-list.png){#fig-demo-shopping width=65%}
+
 ### Problems we found and how we fixed them
 
 
