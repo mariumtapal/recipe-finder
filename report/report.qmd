@@ -180,9 +180,12 @@ how they fit with the prompt and the users profile.
 
 ### Recipes that could work with AI changes
 
-If a recipe doesn't exactly fit with the user's profile, the agent will suggest some options for changes 
+If a recipe doesn't exactly fit with the user's profile, the agent will suggest some options for changes to the recipe. The user and choose one of the changes or decide to leave
+out the ingrediant that doesn't fit with their dietary restrictions and the agent will create a new recipe for them.
 
 ### Favorites, ratings and the shopping list
+
+If a user likes a recipe, they can rate it and save it to their favorites for future use and they can also add the items from the recipe that aren't in their pantry to the shopping list. 
 
 ## 8. Demo
 
