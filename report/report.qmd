@@ -10,6 +10,10 @@ format:
     toc-depth: 3
     number-sections: true
     embed-resources: true
+  pdf:
+    toc: true
+    toc-depth: 3
+    number-sections: true
 ---
 
 <!--
@@ -161,6 +165,86 @@ We also compare the items to what is in the pantry: if there is an item in the p
 In the shopping items are grouped by store category (produce, dairy and so on) for easy shopping.
 
 ## 6. Connecting to the lectures
+
+We used a lot of the concepts from the lectures in this agent.
+
+### Why an agent, not a standalone LLM (Lecture 17)
+
+A standalone LLM has three limits, and the app answers each one:
+
+- It is stateless. Nibble Nook re-sends the full context on every call and keeps the profile, pantry and ratings in SQLite.
+- Its knowledge is static. Nibble Nook uses live web search and recipe scraping.
+- It can't execute anything. In Nibble Nook the LLM only picks an action as JSON; Python runs it.
+
+
+### Prompt engineering (Lecture 18)
+
+Our prompts for our agent combines several different techniques:
+
+- **Role prompting:** We make the agent an author; we tell it "You write web search queries that find SINGLE recipe pages".
+- **Contextual prompting (grounding):** The prompts use the time limits the user specifies, and any restrictions etc. from memory.
+- **Step-by-step:** Step 1 brainstorm dishes, Step 2 write searches.
+- **Few-shot:** There are examples in the prompt so the model knows what kind of answer is expected, like the one below.
+- **Prompt chaining:** There are a few differet prompts acting in a sequence: 1. the searchplan, 2. agent decision if enough recipes, 3. fit check if recipe aligns with the request, 4. explain why that recipe fits. 
+
+For example, we used the following in the search prompt in `core/recommend.py` as a few-shot example:
+
+```text
+Step 1, ideas: first think about what foods fit the request. List 6 to 8
+WELL-KNOWN dishes that most home cooks would recognize ...
+(e.g. "romantic date snack": chocolate-covered strawberries, cheese board,
+bruschetta, stuffed dates), never a full main course ...
+```
+
+Before we added the example, the model suggested salmon and chicken mains for a "romantic date snack". After we added the example, it suggested chocolate-covered strawberries and cucumber bites.
+
+### Structured output (Lecture 19)
+
+Every reply from the LLM is structured as a JSON so that it is verified and the agent doesn't crash or hallucinate. We use `pydantic` to validate the output and retry once if it fails.
+
+For example, the search prompt's output is a `QueryPlan` as below. In this, the model first brainstorms ideas, then writes queries. The `QueryPlan` is a Pydantic model that validates the output and checks it is not empty and the type of output is correct. 
+
+```python
+class QueryPlan(BaseModel):
+    ideas: list[str]    # first: the model brainstorms...
+    queries: list[str]  # ...before it writes queries
+```
+
+### Tools and tool calls (Lecture 19)
+
+Our agent also uses tools to do web search, ask questions, stop the search. For example, when the agent is searching for recipes, it will use the `search_recipes` tool to do a web search. If it finds too few recipes, it will use the `ask_user` tool to ask the user if they want to change their time limit. If it finds enough recipes, it will use the `stop` tool to end the search and show the results. These tools are in `core/llm.py` and are called by the agent in `core/recommend.py`.
+
+For example, for a search for someone with a gluten allergy, who wants "lasagna, 20 minutes", the AI can do the following and give the following reasoning:
+
+| Round | Tool the AI chose | What happened |
+|---|---|---|
+| 1 | `search_recipes("quick gluten-free lasagna recipe")` | 0 fit: too slow (10), not a recipe page (2) |
+| 2 | `ask_user("The 20-minute limit is very tight for lasagna. Would you like a bit more time?")` | You pick **Allow 30 minutes** |
+| 3 | `search_recipes(...)` | Time limit raised, slow recipes rechecked, search continues |
+
+### ReAct framework (Lectures 21–22)
+
+The agent follows the **Reason → Act → Observe** loop:
+
+1. **Reason:** the AI explains what to try next
+2. **Act:** it calls one tool: search, ask, or stop
+3. **Observe:** code searches, checks, and reports back
+
+The loop repeats until there are enough recipes (at most 3 searches). Asking the user is a tool call inside the loop, and the user's answer becomes an observation (Lecture 22).
+
+
+### Human in the loop (Lecture 22)
+
+HITL is a big part of the agent, in two forms:
+
+1. AI swaps:
+
+If the user allows the AI swap optio, while searching for recipes, the agent may find a recipe that doesn't fit the user's profile but it can suggest alternatives. For example, for a gluten allergy, for a recipe with flour, the agent might suggest almond flour, coconut flour, or "Leave it out". The user can then pick one and the agent will update the recipe accordingly.
+
+2. The agent asks you a question:
+
+When the agent is having a hard time finding recipes, it can ask you a question. For example, if there's no 20 min recipe availble for a chicken dish, it may ask you do increase the time limit.
+
 
 ## 7. Using the app
 
