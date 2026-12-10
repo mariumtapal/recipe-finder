@@ -331,11 +331,12 @@ In the "Quick question" step above, the user chose **Allow 90 minutes**. That is
 ![The shopping list: missing ingredients merged across recipes and grouped by store section.](images/demo/13-shopping-list.png){#fig-demo-shopping width=65%}
 
 ## Limitations
-Right now our agent has a few limitations. 
+Right now our agent has a few limitations.
+
 1. The agent is good at finding recipes for common diets and restrictions, such as nut allergies, gluten allergies, kosher diet or vegetarian diet. However, it may not work well on an obscure
-diet such as a keto or paeleo deit. 
+diet such as a keto or paleo diet. 
 2. The agent does a maximum of three searches, so sometimes it can only find one or two recipes. There is also no way right now to request a certain number of recipes. 
-3. The agent currenly only looks at webpages that have at most one recipe. It may have better luck finding recipes if it is allowed to access webpages that include multiple recipes. 
+3. The agent currently only looks at webpages that have at most one recipe. It may have better luck finding recipes if it is allowed to access webpages that include multiple recipes. 
 
 ## Future improvements
 
