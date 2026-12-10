@@ -19,6 +19,7 @@ Render (needs Quarto):
   -->
 
 ## 1. Summary
+
 In this project we created a fully functioning AI agent that can find recipes for a user
 that fit their dietary restrictions, allergies, likes and dislikes. The agent will search the 
 internet and find recipes that fit the user's prefrences and include items that the user has in their
@@ -26,22 +27,17 @@ pantry. The user can then save recipes they want for next time and add the missi
 shopping list. 
 
 ## 2. Problem and goals
+
 As busy graduate students who also enjoy eating delicous food, its always a struggle to find recipes that
 can use items we already have, can be cooked quick and include ingrediants we like. Time after time of searching 
 through countless webpages only to find the results not to our liking, we have resorted to just cooking boring old pasta.
 
-That's why we created "Nibble Nook". With help from this AI agent, we can find recipes that fit our dietary restrictions (Kosher and Halal)
-as well as filter recipes for things we like and dislike without having to write out a long google search each time. Instead of thousands of 
-webpages, we now get a few, tailored recipies specifically found for us. We can also save the recipes we like all in one place so we can make 
-them again and again. With "Nibble Nook", we can now eat delicous food every day of the week. 
-
-
-
-
+That's why we created "Nibble Nook". With help from this AI agent, we can find recipes that fit our dietary restrictions (Kosher and Halal) as well as filter recipes for things we like and dislike without having to write out a long google search each time. Instead of thousands of webpages, we now get a few, tailored recipies specifically found for us. We can also save the recipes we like all in one place so we can make them again and again. With "Nibble Nook", we can now eat delicous food every day of the week. 
 
 ## 3. Design of the agentic AI system
 
 ### Architecture overview
+
 The agent works as follows: 
 1. The user provides a profile, pantry, meal idea and time limit for the recipe. 
 2. The agent searches for recipes, and checks whether they fit the profile and the meal idea.
@@ -49,47 +45,51 @@ The agent works as follows:
 it attempting to search for too long for recipes that might not exist or are hard to find. 
 
 ### Which decisions are AI and which are plain code
-For our agent, AI is used to brainstorm recipe ideas to search for, but the python code itself is used to do the web scraping. The python code was also used to 
-check if a recipe fit the user's allergies and dietary restrictions to prevent AI from hallucinating and giving the user a recipe that they can't eat. 
+
+For our agent, AI is used to brainstorm recipe ideas to search for, but the python code itself is used to do the web scraping. The python code was also used to check if a recipe fit the user's allergies and dietary restrictions to prevent AI from hallucinating and giving the user a recipe that they can't eat. 
 
 ### Models and APIs we chose
+
 We use Claude Code for coding an used free APIs from Gemini, Groq and NVIDIA for the agent. 
 Having backup LLMs was useful to prevent running out of tokens and errors from LLMs not responding. 
 
-## 4. Using the app
+## 4. Implementation details
 
-### Setting up a profile and pantry
-The first step for using the app is to fill out a profile including any dietary restrictions, allergies and food likes and dislikes. 
-Then the user can put all the items in their pantry into the pantry section on the website. 
+We used Python 3.10+ and Streamlit for the interface, with a SQLite database to host the app and its data. 
 
-### Asking for a recipe
-The user can then prompt the agent for a type of recipe they want and give a time limit for the maximum amount of time they want the recipe to take. 
+Below we list the different libraries we primarly used:
 
-### Results and how the agent searched
-The agent will then search and give the user up to 5 recipes, along with a description of its thought process and how it searched.  The resipes willl also have a blurb describing 
-how they fit with the prompt and the users profile. 
+- `openai`: a generic OpenAI-compatible client
+- `tavily-python`: web search
+- `recipe-scrapers`: reading recipe pages
+- `requests`: for HTTP requests
+- `python-dotenv`: for reading `.env` files
+- `pydantic`: for structured data validation
 
-### Recipes that could work with AI changes
-If a recipe doesn't exactly fit with the user's profile, the agent will suggest some options for changes 
+The project structure is as follows and some of the main files are explained below:
 
-### Favorites, ratings and the shopping list
+- `app.py`: the main Streamlit script
+- `home.py`: the home page
+- `ui.py`: shared UI components and styling
+- `pages/`: the other Streamlit pages
+- `core/`: the agent and data-processing logic  
+  - `models.py`: shared Pydantic models
+  - `llm.py`: every AI call
+  - `search.py`, `scrape.py` and `sites.py`: finding and reading
+  - `filters.py`: safety checks
+  - `ranking.py`, `preferences.py` and `recommend.py`: choosing and explaining recipes
+  - `adapt.py`: AI swap suggestions
+  - `shopping.py`, `categorize.py` and `db.py`: shopping lists and saved data
 
+Below is a flowchart of the app implementation, showing how the user request is processed through the agent and data pipeline to produce the final results and shopping list:
 
-## 5. Agent workflow
+![The agent loop. Pink = AI, mint = plain code, peach = you.](images/agent-loop.svg){fig-alt="The agent loop: plan searches, search, read pages, check, rank, then decide to search again, ask the user, or stop and show results"}
 
-### Planning: brainstorming dishes and writing searches
+Essentially, the agent is a loop of AI and plain code. The user request comes in through the streamlit page, which is passed to the agent.
 
-### The ReAct loop: reason, act, observe
+The AI writes search queries, which are implemented through Tavily. The results are scraped, checked and filtered through python code. Python code then ranks these results, and the AI makes a decision if more recipes are needed, user interaction is needed or if results are ready. If more recipes are needed, the agent loops back to Tavily. If user interaction is needed, the agent asks the user a question and waits for a response. Finally, if and when the results are ready they are shared with the user.
 
-### The agent's tools
-
-### Human in the loop: asking the user
-
-### Human in the loop: AI ingredient swaps
-
-### Guardrails and stopping rules
-
-## 6. Data processing pipeline
+## 5. Data processing pipeline
 
 ### Web search and cleaning the results
 
@@ -160,62 +160,31 @@ We also compare the items to what is in the pantry: if there is an item in the p
 
 In the shopping items are grouped by store category (produce, dairy and so on) for easy shopping.
 
+## 6. Connecting to the lectures
 
-## 7. Implementation details
+## 7. Using the app
 
-We used Python 3.10+ and Streamlit for the interface, with a SQLite database to host the app and its data. 
+### Setting up a profile and pantry
 
-Below we list the different libraries we primarly used:
+The first step for using the app is to fill out a profile including any dietary restrictions, allergies and food likes and dislikes. 
+Then the user can put all the items in their pantry into the pantry section on the website. 
 
-- `openai`: a generic OpenAI-compatible client
-- `tavily-python`: web search
-- `recipe-scrapers`: reading recipe pages
-- `requests`: for HTTP requests
-- `python-dotenv`: for reading `.env` files
-- `pydantic`: for structured data validation
+### Asking for a recipe
 
-The project structure is as follows and some of the main files are explained below:
+The user can then prompt the agent for a type of recipe they want and give a time limit for the maximum amount of time they want the recipe to take. 
 
-- `app.py`: the main Streamlit script
-- `home.py`: the home page
-- `ui.py`: shared UI components and styling
-- `pages/`: the other Streamlit pages
-- `core/`: the agent and data-processing logic  
-  - `models.py`: shared Pydantic models
-  - `llm.py`: every AI call
-  - `search.py`, `scrape.py` and `sites.py`: finding and reading
-  - `filters.py`: safety checks
-  - `ranking.py`, `preferences.py` and `recommend.py`: choosing and explaining recipes
-  - `adapt.py`: AI swap suggestions
-  - `shopping.py`, `categorize.py` and `db.py`: shopping lists and saved data
+### Results and how the agent searched
 
-Below is a flowchart of the app implementation, showing how the user request is processed through the agent and data pipeline to produce the final results and shopping list:
+The agent will then search and give the user up to 5 recipes, along with a description of its thought process and how it searched.  The resipes willl also have a blurb describing 
+how they fit with the prompt and the users profile. 
 
-![The agent loop. Pink = AI, mint = plain code, peach = you.](images/agent-loop.svg){fig-alt="The agent loop: plan searches, search, read pages, check, rank, then decide to search again, ask the user, or stop and show results"}
+### Recipes that could work with AI changes
 
-Essentially, the agent is a loop of AI and plain code. The user request comes in through the streamlit page, which is passed to the agent.
+If a recipe doesn't exactly fit with the user's profile, the agent will suggest some options for changes 
 
-The AI writes search queries, which are implemented through Tavily. The results are scraped, checked and filtered through python code. Python code then ranks these results, and the AI makes a decision if more recipes are needed, user interaction is needed or if results are ready. If more recipes are needed, the agent loops back to Tavily. If user interaction is needed, the agent asks the user a question and waits for a response. Finally, if and when the results are ready they are shared with the user.
+### Favorites, ratings and the shopping list
 
-
-
-
-## 8. Other design choices and trade-offs
-
-### Safety checks in code, not AI
-
-### Hard allergies and diets, soft dislikes
-
-### Swap cards instead of rewriting recipes
-
-### Not storing recipe instructions
-
-### Working within free-tier limits
-
-### One recipe per kind of dish
-
-
-## 9. Results
+## 8. Demo
 
 ### Automated tests
 
@@ -226,12 +195,13 @@ The AI writes search queries, which are implemented through Tavily. The results 
 ### Problems we found and how we fixed them
 
 
-## 10. Limitations
+## 9. Limitations
 
 
-## 11. Future improvements
+## 10. Future improvements
 
 ### Model Context Protocol (MCP)
+
 Including Model Context Protocol can improve our AI agent in multiple ways. Firstly, it can allow the agent to look at 
 a user's calendar to see how much time they have to make meals or put the shopping list on a user's phone.
 
@@ -239,23 +209,28 @@ MCP can also help the agent find recipies better by connecting it to a recipe da
 or confusing layouts. 
 
 ### Making the agent multimodal
+
 Our agent can also be improved by making it multimodal. This could include: allowing the user to add photos of their receipts or
 pantry to keep track of pantry items easily.
 
 ### Multiple users
+
 If a family is using the agent to help them make dinner, a profile could be added for each family member. Then the agent could use 
 every family member's dietary restrictions, likes and dislikes to find the most optimal recipes for the family. 
 
 ### Adding a full meal plan feature
+
 The next step for the agent could be having it create a weekly meal plan for the user that would use pantry items and items in the shopping 
 list in an optimal way. For families on a budget, this could also include having the meal plan fit within their budget.
 
-## 12. Team, process and use of AI
+## 11. Team, process and use of AI
 
 ### Who did what
+
 The work for the project was split evenly between us including making the agent, designing the website and making the presentation and final report. 
 
 ### Workflow and tools
+
 We each made edits to the agent using our own branches in github, and each had our own API keys for testing the agent. The tools used were as follows: 
 App: python and Streamlit
 Database: SQLite
@@ -263,10 +238,11 @@ Web search: Tavily
 Slides and final report: Quarto
 
 ### How we used AI to build the app
-Although the idea for the dinner agent and its features was fully our own, we used Claude Code as a coding assistant to code the agent for use. Claude was able to fix bugs for use 
-that we found while testing and also ran its own tests on the agent. 
+
+Although the idea for the dinner agent and its features was fully our own, we used Claude Code as a coding assistant to code the agent for use. Claude was able to fix bugs for use that we found while testing and also ran its own tests on the agent.
 
 ### What AI got wrong and how we checked its work
+
 When coming up with instructions for Claude to use to help it code the app, it was hard to think of everything we wanted and everything that could go wrong. Therefore, our original prototype was not the 
 same as the finished version. Here are some issues we ran into and how they were fixed:
 
@@ -274,3 +250,7 @@ same as the finished version. Here are some issues we ran into and how they were
 2. Originally the agent would give the user multiple recipes that were too similar to eachother. Now it gives variety in the recipes. 
 3. Originally, if a user's pantry just said "apples" and a recipe the agent found needed "4 apples", the agent woulds say "you have 4 apples". Now
 the agent will only do that if you specify a quanity for apples in your pantry. 
+
+### Other AI use
+
+We used AI help with the final presentation and report. It was primarily used to help with understanding the code, creating graphics, and formatting the outputs.
