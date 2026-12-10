@@ -131,18 +131,39 @@ In the shopping items are grouped by store category (produce, dairy and so on) f
 
 ## 6. Implementation details
 
-### Tech stack and project structure
+We used Python 3.10+ and Streamlit for the interface, with a SQLite database to host the app and its data. 
 
-### LLM calls: structured output and tool calls
+Below we list the different libraries we primarly used:
 
-### Prompt engineering
+- `openai`: a generic OpenAI-compatible client
+- `tavily-python`: web search
+- `recipe-scrapers`: reading recipe pages
+- `requests`: for HTTP requests
+- `python-dotenv`: for reading `.env` files
+- `pydantic`: for structured data validation
 
-### Memory and the database
+The project structure is as follows and some of the main files are explained below:
 
-### The Streamlit interface
+- `app.py`: the main Streamlit script
+- `home.py`: the home page
+- `ui.py`: shared UI components and styling
+- `pages/`: the other Streamlit pages
+- `core/`: the agent and data-processing logic  
+  - `models.py`: shared Pydantic models
+  - `llm.py`: every AI call
+  - `search.py`, `scrape.py` and `sites.py`: finding and reading
+  - `filters.py`: safety checks
+  - `ranking.py`, `preferences.py` and `recommend.py`: choosing and explaining recipes
+  - `adapt.py`: AI swap suggestions
+  - `shopping.py`, `categorize.py` and `db.py`: shopping lists and saved data
 
-### Handling slow or failed API calls
+Below is a flowchart of the app implementation, showing how the user request is processed through the agent and data pipeline to produce the final results and shopping list:
 
+![The agent loop. Pink = AI, mint = plain code, peach = you.](images/agent-loop.svg){fig-alt="The agent loop: plan searches, search, read pages, check, rank, then decide to search again, ask the user, or stop and show results"}
+
+Essentially, the agent is a loop of AI and plain code. The user request comes in through the streamlit page, which is passed to the agent.
+
+The AI writes search queries, which are implemented through Tavily. The results are scraped, checked and filtered through python code. Python code then ranks these results, and the AI makes a decision if more recipes are needed, user interaction is needed or if results are ready. If more recipes are needed, the agent loops back to Tavily. If user interaction is needed, the agent asks the user a question and waits for a response. Finally, if and when the results are ready they are shared with the user.
 
 ## 7. Course concepts in our code
 
