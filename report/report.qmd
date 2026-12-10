@@ -42,15 +42,40 @@ them again and again. With "Nibble Nook", we can now eat delicous food every day
 ## 3. Design of the agentic AI system
 
 ### Architecture overview
-
-### Why an agent instead of a standalone LLM
+The agent works as follows: 
+1. The user provides a profile, pantry, meal idea and time limit for the recipe. 
+2. The agent searches for recipes, and checks whether they fit the profile and the meal idea.
+3. The agent will either stop, ask the user for help or search again. It won't do more than three searches to avoid
+it attempting to search for too long for recipes that might not exist or are hard to find. 
 
 ### Which decisions are AI and which are plain code
+For our agent, AI is used to brainstorm recipe ideas to search for, but the python code itself is used to do the web scraping. The python code was also used to 
+check if a recipe fit the user's allergies and dietary restrictions to prevent AI from hallucinating and giving the user a recipe that they can't eat. 
 
 ### Models and APIs we chose
+We use Claude Code for coding an used free APIs from Gemini, Groq and NVIDIA for the agent. 
+Having backup LLMs was useful to prevent running out of tokens and errors from LLMs not responding. 
+
+## 4. Using the app
+
+### Setting up a profile and pantry
+The first step for using the app is to fill out a profile including any dietary restrictions, allergies and food likes and dislikes. 
+Then the user can put all the items in their pantry into the pantry section on the website. 
+
+### Asking for a recipe
+The user can then prompt the agent for a type of recipe they want and give a time limit for the maximum amount of time they want the recipe to take. 
+
+### Results and how the agent searched
+The agent will then search and give the user up to 5 recipes, along with a description of its thought process and how it searched.  The resipes willl also have a blurb describing 
+how they fit with the prompt and the users profile. 
+
+### Recipes that could work with AI changes
+If a recipe doesn't exactly fit with the user's profile, the agent will suggest some options for changes 
+
+### Favorites, ratings and the shopping list
 
 
-## 4. Agent workflow
+## 5. Agent workflow
 
 ### Planning: brainstorming dishes and writing searches
 
@@ -64,8 +89,7 @@ them again and again. With "Nibble Nook", we can now eat delicous food every day
 
 ### Guardrails and stopping rules
 
-
-## 5. Data processing pipeline
+## 6. Data processing pipeline
 
 ### Web search and cleaning the results
 
@@ -136,7 +160,8 @@ We also compare the items to what is in the pantry: if there is an item in the p
 
 In the shopping items are grouped by store category (produce, dairy and so on) for easy shopping.
 
-## 6. Implementation details
+
+## 7. Implementation details
 
 We used Python 3.10+ and Streamlit for the interface, with a SQLite database to host the app and its data. 
 
@@ -172,21 +197,7 @@ Essentially, the agent is a loop of AI and plain code. The user request comes in
 
 The AI writes search queries, which are implemented through Tavily. The results are scraped, checked and filtered through python code. Python code then ranks these results, and the AI makes a decision if more recipes are needed, user interaction is needed or if results are ready. If more recipes are needed, the agent loops back to Tavily. If user interaction is needed, the agent asks the user a question and waits for a response. Finally, if and when the results are ready they are shared with the user.
 
-## 7. Course concepts in our code
 
-### Lecture 16: agents and LLM API calls
-
-### Lecture 17: what a standalone LLM cannot do
-
-### Lecture 18: prompt engineering
-
-### Lecture 19: structured output, tools and tool calls
-
-### Lecture 20: MCP
-
-### Lecture 21: decorators
-
-### Lecture 22: human in the loop and ReAct
 
 
 ## 8. Other design choices and trade-offs
