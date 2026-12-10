@@ -1,0 +1,103 @@
+<svg viewBox="0 0 1100 690" xmlns="http://www.w3.org/2000/svg"
+     style="font-family:Nunito,Helvetica,Arial,sans-serif;font-size:20px;fill:#4A3F4B" role="img"
+     aria-label="The agent loop: plan searches, search, read pages, check, rank, then decide to search again, ask the user, or stop and show results">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#B58AA5"/>
+    </marker>
+  </defs>
+  <rect width="1100" height="690" fill="#FFFFFF"/>
+
+  <!-- arrows -->
+  <g stroke="#B58AA5" stroke-width="3" fill="none" marker-end="url(#arr)">
+    <path d="M240 90 H288"/>
+    <path d="M520 90 H568"/>
+    <path d="M800 90 H848"/>
+    <path d="M965 150 V248"/>
+    <path d="M850 310 H802"/>
+    <path d="M570 310 H522"/>
+    <path d="M430 250 L612 154"/>
+    <path d="M290 310 H242"/>
+    <path d="M350 370 V438"/>
+    <path d="M460 438 V372"/>
+  </g>
+
+  <!-- arrow labels -->
+  <g text-anchor="middle" style="font-size:18px;fill:#8A6A80;font-weight:600">
+    <rect x="440" y="176" width="150" height="46" fill="#FFFFFF"/>
+    <text x="515" y="196">search again</text><text x="515" y="216">(at most 3)</text>
+    <text x="266" y="298">stop</text>
+    <text x="305" y="410" text-anchor="end">ask_user</text>
+    <text x="472" y="410" text-anchor="start">your answer</text>
+  </g>
+
+  <!-- boxes: pink = AI, mint = plain code, peach = you -->
+  <g stroke-width="3">
+    <rect x="10"  y="30"  width="230" height="120" rx="20" fill="#FFF1DC" stroke="#E5A55D"/>
+    <rect x="290" y="30"  width="230" height="120" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="570" y="30"  width="230" height="120" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="850" y="30"  width="230" height="120" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="850" y="250" width="230" height="120" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="570" y="250" width="230" height="120" rx="20" fill="#D7EEE3" stroke="#6BAF8D"/>
+    <rect x="290" y="250" width="230" height="120" rx="20" fill="#FDE8EF" stroke="#E68AAE"/>
+    <rect x="10"  y="250" width="230" height="120" rx="20" fill="#FFF1DC" stroke="#E5A55D"/>
+    <rect x="290" y="440" width="230" height="90"  rx="20" fill="#FFF1DC" stroke="#E5A55D"/>
+    <rect x="570" y="430" width="510" height="70"  rx="14" fill="#F4EEF6" stroke="#B58AA5" stroke-dasharray="7 5"/>
+    <rect x="570" y="515" width="510" height="70"  rx="14" fill="#F4EEF6" stroke="#B58AA5" stroke-dasharray="7 5"/>
+    <rect x="570" y="600" width="510" height="70"  rx="14" fill="#F4EEF6" stroke="#B58AA5" stroke-dasharray="7 5"/>
+  </g>
+
+  <!-- box text -->
+  <g text-anchor="middle">
+    <g><text x="125" y="62" style="font-weight:700">You</text>
+       <text x="125" y="95" style="font-size:17px">type a request on</text>
+       <text x="125" y="118" style="font-size:17px">the Streamlit page</text>
+       <text x="125" y="140" style="font-size:15px;fill:#8A6A80">app.py, home.py, ui.py, pages/</text></g>
+
+    <g><text x="405" y="62" style="font-weight:700">1. Plan</text>
+       <text x="405" y="95" style="font-size:17px">AI brainstorms dishes</text>
+       <text x="405" y="118" style="font-size:17px">and writes searches</text>
+       <text x="405" y="140" style="font-size:15px;fill:#8A6A80">recommend.py, preferences.py</text></g>
+
+    <g><text x="685" y="62" style="font-weight:700">2. Search</text>
+       <text x="685" y="95" style="font-size:17px">Tavily finds single-</text>
+       <text x="685" y="118" style="font-size:17px">recipe pages</text>
+       <text x="685" y="140" style="font-size:15px;fill:#8A6A80">search.py, sites.py</text></g>
+
+    <g><text x="965" y="62" style="font-weight:700">3. Read</text>
+       <text x="965" y="95" style="font-size:17px">keep title, time,</text>
+       <text x="965" y="118" style="font-size:17px">ingredients, link</text>
+       <text x="965" y="140" style="font-size:15px;fill:#8A6A80">scrape.py</text></g>
+
+    <g><text x="965" y="282" style="font-weight:700">4. Check</text>
+       <text x="965" y="315" style="font-size:17px">allergy, diet, dislike,</text>
+       <text x="965" y="338" style="font-size:17px">time: plain code</text>
+       <text x="965" y="360" style="font-size:15px;fill:#8A6A80">filters.py</text></g>
+
+    <g><text x="685" y="282" style="font-weight:700">5. Rank</text>
+       <text x="685" y="315" style="font-size:17px">pantry, favorites,</text>
+       <text x="685" y="338" style="font-size:17px">one per dish type</text>
+       <text x="685" y="360" style="font-size:15px;fill:#8A6A80">ranking.py</text></g>
+
+    <g><text x="405" y="282" style="font-weight:700">6. Decide</text>
+       <text x="405" y="315" style="font-size:17px">AI picks one tool:</text>
+       <text x="405" y="338" style="font-size:17px">search, ask or stop</text>
+       <text x="405" y="360" style="font-size:15px;fill:#8A6A80">recommend.py</text></g>
+
+    <g><text x="125" y="282" style="font-weight:700">You see results</text>
+       <text x="125" y="315" style="font-size:17px">5 safe recipes and</text>
+       <text x="125" y="338" style="font-size:17px">why each fits</text>
+       <text x="125" y="360" style="font-size:15px;fill:#8A6A80">adapt.py, shopping.py</text></g>
+
+    <g><text x="405" y="474" style="font-weight:700">You answer</text>
+       <text x="405" y="504" style="font-size:17px">(rare, at most once)</text></g>
+
+    <g style="font-size:17px">
+      <text x="825" y="460">Every AI step (pink) goes through llm.py:</text>
+      <text x="825" y="484">Gemini first, Groq if it fails</text>
+      <text x="825" y="545">SQLite (db.py) remembers restrictions,</text>
+      <text x="825" y="569">pantry and ratings for steps 1, 4 and 5</text>
+      <text x="825" y="630">models.py: the shared Pydantic models</text>
+      <text x="825" y="654">categorize.py: automatic recipe categories</text></g>
+  </g>
+</svg>
